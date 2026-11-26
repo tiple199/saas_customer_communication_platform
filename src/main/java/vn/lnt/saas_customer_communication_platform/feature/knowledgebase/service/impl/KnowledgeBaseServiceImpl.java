@@ -12,6 +12,8 @@ import vn.lnt.saas_customer_communication_platform.exception.InvalidOperationExc
 import vn.lnt.saas_customer_communication_platform.exception.ResourceNotFoundException;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
+import vn.lnt.saas_customer_communication_platform.feature.channel.entity.Channel;
+import vn.lnt.saas_customer_communication_platform.feature.channel.repository.ChannelRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.Company;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMember;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole;
@@ -40,19 +42,22 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
     private final CompanyMemberRepository companyMemberRepository;
+    private final ChannelRepository channelRepository;
 
     public KnowledgeBaseServiceImpl(KnowledgeBaseRepository knowledgeBaseRepository,
                                     DocumentRepository documentRepository,
                                     DocumentChunkRepository documentChunkRepository,
                                     UserRepository userRepository,
                                     CompanyRepository companyRepository,
-                                    CompanyMemberRepository companyMemberRepository) {
+                                    CompanyMemberRepository companyMemberRepository,
+                                    ChannelRepository channelRepository) {
         this.knowledgeBaseRepository = knowledgeBaseRepository;
         this.documentRepository = documentRepository;
         this.documentChunkRepository = documentChunkRepository;
         this.userRepository = userRepository;
         this.companyRepository = companyRepository;
         this.companyMemberRepository = companyMemberRepository;
+        this.channelRepository = channelRepository;
     }
 
     @Override
@@ -187,6 +192,18 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         }
 
         knowledgeBaseRepository.delete(kb);
+        knowledgeBaseRepository.flush();
+
+        // Nếu công ty không còn cơ sở tri thức nào, tự động tắt AI trên các kênh đang bật
+        if (knowledgeBaseRepository.countByCompanyId(targetCompanyId) == 0) {
+            List<Channel> companyChannels = channelRepository.findByCompanyId(targetCompanyId);
+            for (Channel ch : companyChannels) {
+                if (Boolean.TRUE.equals(ch.getAiEnabled())) {
+                    ch.setAiEnabled(false);
+                    channelRepository.save(ch);
+                }
+            }
+        }
     }
 
     private User getUserByEmail(String email) {

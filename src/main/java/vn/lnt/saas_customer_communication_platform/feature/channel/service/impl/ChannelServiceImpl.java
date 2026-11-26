@@ -31,6 +31,7 @@ import vn.lnt.saas_customer_communication_platform.feature.conversation.entity.C
 import vn.lnt.saas_customer_communication_platform.feature.conversation.entity.ConversationStatus;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.entity.HandlingMode;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.repository.ConversationRepository;
+import vn.lnt.saas_customer_communication_platform.feature.knowledgebase.repository.KnowledgeBaseRepository;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.service.PlanLimitEnforcementService;
 
 import java.util.List;
@@ -46,6 +47,7 @@ public class ChannelServiceImpl implements ChannelService {
     private final ChannelStrategyFactory channelStrategyFactory;
     private final ConversationRepository conversationRepository;
     private final PlanLimitEnforcementService planLimitEnforcementService;
+    private final KnowledgeBaseRepository knowledgeBaseRepository;
 
     public ChannelServiceImpl(ChannelRepository channelRepository,
                               UserRepository userRepository,
@@ -53,7 +55,8 @@ public class ChannelServiceImpl implements ChannelService {
                               CompanyMemberRepository companyMemberRepository,
                               ChannelStrategyFactory channelStrategyFactory,
                               ConversationRepository conversationRepository,
-                              PlanLimitEnforcementService planLimitEnforcementService) {
+                              PlanLimitEnforcementService planLimitEnforcementService,
+                              KnowledgeBaseRepository knowledgeBaseRepository) {
         this.channelRepository = channelRepository;
         this.userRepository = userRepository;
         this.companyRepository = companyRepository;
@@ -61,6 +64,7 @@ public class ChannelServiceImpl implements ChannelService {
         this.channelStrategyFactory = channelStrategyFactory;
         this.conversationRepository = conversationRepository;
         this.planLimitEnforcementService = planLimitEnforcementService;
+        this.knowledgeBaseRepository = knowledgeBaseRepository;
     }
 
     @Override
@@ -75,6 +79,9 @@ public class ChannelServiceImpl implements ChannelService {
 
         // Enforce Plan Limits: maxChannel & aiEnabled
         planLimitEnforcementService.validateCanCreateChannel(targetCompanyId, request.getAiEnabled());
+        if (Boolean.TRUE.equals(request.getAiEnabled())) {
+            validateHasKnowledgeBase(targetCompanyId);
+        }
 
         // Kiểm tra trùng tên channel trong công ty
         if (channelRepository.existsByCompanyIdAndName(targetCompanyId, request.getName().trim())) {
@@ -203,6 +210,7 @@ public class ChannelServiceImpl implements ChannelService {
         if (request.getAiEnabled() != null) {
             if (Boolean.TRUE.equals(request.getAiEnabled()) && !Boolean.TRUE.equals(channel.getAiEnabled())) {
                 planLimitEnforcementService.validateCanEnableChannelAi(targetCompanyId);
+                validateHasKnowledgeBase(targetCompanyId);
             }
             channel.setAiEnabled(request.getAiEnabled());
         }
@@ -231,6 +239,7 @@ public class ChannelServiceImpl implements ChannelService {
 
         if (enabled && !Boolean.TRUE.equals(channel.getAiEnabled())) {
             planLimitEnforcementService.validateCanEnableChannelAi(targetCompanyId);
+            validateHasKnowledgeBase(targetCompanyId);
         }
 
         channel.setAiEnabled(enabled);
@@ -286,6 +295,15 @@ public class ChannelServiceImpl implements ChannelService {
                 .orElseThrow(() -> new ResourceNotFoundException("Channel", "id", channelId));
 
         channelRepository.delete(channel);
+    }
+
+    private void validateHasKnowledgeBase(Long companyId) {
+        long kbCount = knowledgeBaseRepository.countByCompanyId(companyId);
+        if (kbCount <= 0) {
+            throw new InvalidOperationException(
+                    "Cần có ít nhất 1 Cơ sở tri thức (Knowledge Base) để bật Trợ lý AI. Vui lòng tạo Cơ sở tri thức trước."
+            );
+        }
     }
 
     private User getUserByEmail(String email) {
