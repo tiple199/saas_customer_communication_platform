@@ -65,12 +65,12 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentGatewayStrategyFactory paymentGatewayStrategyFactory;
 
     public PaymentServiceImpl(PaymentRepository paymentRepository,
-                              SubscriptionRepository subscriptionRepository,
-                              PlanRepository planRepository,
-                              CompanyRepository companyRepository,
-                              UserRepository userRepository,
-                              CompanySecurityEvaluator companySecurityEvaluator,
-                              PaymentGatewayStrategyFactory paymentGatewayStrategyFactory) {
+            SubscriptionRepository subscriptionRepository,
+            PlanRepository planRepository,
+            CompanyRepository companyRepository,
+            UserRepository userRepository,
+            CompanySecurityEvaluator companySecurityEvaluator,
+            PaymentGatewayStrategyFactory paymentGatewayStrategyFactory) {
         this.paymentRepository = paymentRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.planRepository = planRepository;
@@ -82,28 +82,33 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional
-    public PaymentOrderResponse createPaymentOrder(String currentUserEmail, Long companyId, CreatePaymentOrderRequest request) {
+    public PaymentOrderResponse createPaymentOrder(String currentUserEmail, Long companyId,
+            CreatePaymentOrderRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = companyId != null ? companyId : TenantContext.getTenantId();
         if (targetCompanyId == null) {
             throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
         }
 
-        if (!isSuperAdminRole(currentUser.getRole()) && !companySecurityEvaluator.isOwnerOrAdmin(currentUser.getId(), targetCompanyId)) {
-            throw new InvalidOperationException("Chỉ chủ sở hữu (Owner) hoặc quản trị viên (Admin) của công ty mới có quyền tạo đơn thanh toán");
+        if (!isSuperAdminRole(currentUser.getRole())
+                && !companySecurityEvaluator.isOwnerOrAdmin(currentUser.getId(), targetCompanyId)) {
+            throw new InvalidOperationException(
+                    "Chỉ chủ sở hữu (Owner) hoặc quản trị viên (Admin) của công ty mới có quyền tạo đơn thanh toán");
         }
 
         Company company = companyRepository.findById(targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", targetCompanyId));
 
-        Subscription currentSub = subscriptionRepository.findFirstByCompanyIdAndStatusOrderByEndAtDesc(targetCompanyId, "ACTIVE")
+        Subscription currentSub = subscriptionRepository
+                .findFirstByCompanyIdAndStatusOrderByEndAtDesc(targetCompanyId, "ACTIVE")
                 .or(() -> subscriptionRepository.findFirstByCompanyIdOrderByCreatedAtDesc(targetCompanyId))
                 .orElse(null);
 
         String orderType = request.getOrderType() != null ? request.getOrderType().toUpperCase().trim() : "UPGRADE";
         int durationMonths = (request.getDurationMonths() != null && request.getDurationMonths() == 12) ? 12 : 1;
         String provider = (request.getPaymentProvider() != null && !request.getPaymentProvider().isBlank())
-                ? request.getPaymentProvider().toUpperCase().trim() : "VIETQR";
+                ? request.getPaymentProvider().toUpperCase().trim()
+                : "VIETQR";
 
         LocalDateTime now = LocalDateTime.now();
         BigDecimal amountToPay;
@@ -113,10 +118,34 @@ public class PaymentServiceImpl implements PaymentService {
         Plan targetPlan;
 
         if ("RENEW".equals(orderType)) {
-            if (currentSub == null || currentSub.getPlan() == null || currentSub.getPlan().getPrice().compareTo(BigDecimal.ZERO) <= 0) {
-                throw new InvalidOperationException("Gói cước hiện tại là gói Miễn phí (Starter) nên không cần gia hạn");
+            if (currentSub == null || currentSub.getPlan() == null
+                    || currentSub.getPlan().getPrice().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new InvalidOperationException(
+                        "Gói cước hiện tại là gói Miễn phí (Starter) nên không cần gia hạn");
             }
             targetPlan = currentSub.getPlan();
+            fullPrice = targetPlan.getPrice().multiply(BigDecimal.valueOf(durationMonths));
+            amountToPay = fullPrice;
+        } else if ("DOWNGRADE".equals(orderType)) {
+            if (request.getTargetPlanId() == null) {
+                throw new InvalidOperationException("Vui lòng chọn gói cước muốn chuyển sang (targetPlanId)");
+            }
+            targetPlan = planRepository.findById(request.getTargetPlanId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Plan", "id", request.getTargetPlanId()));
+
+            if (targetPlan.getStatus() != PlanStatus.ACTIVE) {
+                throw new InvalidOperationException("Gói dịch vụ được chọn hiện không còn mở đăng ký mới");
+            }
+            if (targetPlan.getPrice() == null || targetPlan.getPrice().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new InvalidOperationException(
+                        "Gói Miễn phí (Starter) không cần thanh toán, vui lòng xác nhận trực tiếp.");
+            }
+            if (currentSub != null && currentSub.getPlan() != null
+                    && targetPlan.getPrice().compareTo(currentSub.getPlan().getPrice()) >= 0) {
+                throw new InvalidOperationException(
+                        "Gói được chọn có giá cao hơn hoặc tương đương gói hiện tại. Vui lòng dùng luồng nâng cấp.");
+            }
+
             fullPrice = targetPlan.getPrice().multiply(BigDecimal.valueOf(durationMonths));
             amountToPay = fullPrice;
         } else {
@@ -133,7 +162,8 @@ public class PaymentServiceImpl implements PaymentService {
 
             boolean isAnnual = isAnnualSubscription(currentSub, now);
             if (isAnnual && durationMonths != 12) {
-                throw new InvalidOperationException("Gói hiện tại của bạn là gói theo Năm. Khi nâng cấp, bạn cần chọn chu kỳ 1 Năm (12 Tháng) để bảo toàn giá trị khấu trừ tiền thừa.");
+                throw new InvalidOperationException(
+                        "Gói hiện tại của bạn là gói theo Năm. Khi nâng cấp, bạn cần chọn chu kỳ 1 Năm (12 Tháng) để bảo toàn giá trị khấu trừ tiền thừa.");
             }
 
             fullPrice = targetPlan.getPrice().multiply(BigDecimal.valueOf(durationMonths));
@@ -179,13 +209,17 @@ public class PaymentServiceImpl implements PaymentService {
             currentSub = subscriptionRepository.save(currentSub);
         }
 
-        // Sinh orderCode dạng số nguyên 8 chữ số (tương thích cấu trúc mã thanh toán SePay: TP + 6~8 chữ số)
-        long orderCode = 10000000L + ((System.currentTimeMillis() / 100L) % 80000000L) + (long) (Math.random() * 999999L);
+        // Sinh orderCode dạng số nguyên 8 chữ số (tương thích cấu trúc mã thanh toán
+        // SePay: TP + 6~8 chữ số)
+        long orderCode = 10000000L + ((System.currentTimeMillis() / 100L) % 80000000L)
+                + (long) (Math.random() * 999999L);
 
         // Sinh mã giao dịch duy nhất mã hóa cả loại đơn và số tháng
-        String prefix = "RENEW".equals(orderType) ? "RNW" : "UPG";
+        String prefix = "RENEW".equals(orderType) ? "RNW" : ("DOWNGRADE".equals(orderType) ? "DWG" : "UPG");
         String durationSuffix = (durationMonths == 12) ? "_12M_" : "_1M_";
-        String transactionRef = prefix + durationSuffix + orderCode;
+        String transactionRef = "DOWNGRADE".equals(orderType)
+                ? "DWG_" + targetPlan.getId() + durationSuffix + orderCode
+                : prefix + durationSuffix + orderCode;
 
         // Chọn Strategy tương ứng với provider được yêu cầu (hoặc fallback mặc định)
         PaymentProvider requestedProvider = PaymentProvider.fromString(provider);
@@ -209,7 +243,8 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setStatus("PENDING");
         payment.setTransactionRef(transactionRef);
 
-        // Nếu số tiền phải trả là 0 VND (do tiền thừa khấu trừ 100%) hoặc chọn phương thức thử nghiệm kích hoạt ngay (SIMULATED)
+        // Nếu số tiền phải trả là 0 VND (do tiền thừa khấu trừ 100%) hoặc chọn phương
+        // thức thử nghiệm kích hoạt ngay (SIMULATED)
         if (amountToPay.compareTo(BigDecimal.ZERO) == 0 || strategy.getProvider() == PaymentProvider.SIMULATED) {
             payment.setStatus("SUCCESS");
             payment.setPaidAt(now);
@@ -242,9 +277,11 @@ public class PaymentServiceImpl implements PaymentService {
         String sepayPrefix = (strategy instanceof SePayPaymentStrategy sp)
                 ? sp.getPaymentCodePrefix()
                 : "TP";
-        resp.setTransferContent(strategy.getProvider() == PaymentProvider.SEPAY ? sepayPrefix + orderCode : transactionRef);
+        resp.setTransferContent(
+                strategy.getProvider() == PaymentProvider.SEPAY ? sepayPrefix + orderCode : transactionRef);
         resp.setCreatedAt(payment.getCreatedAt());
-        resp.setExpiresAt(payment.getCreatedAt() != null ? payment.getCreatedAt().plusMinutes(15) : now.plusMinutes(15));
+        resp.setExpiresAt(
+                payment.getCreatedAt() != null ? payment.getCreatedAt().plusMinutes(15) : now.plusMinutes(15));
 
         if ("SUCCESS".equals(payment.getStatus())) {
             if (strategy.getProvider() == PaymentProvider.SIMULATED) {
@@ -266,10 +303,12 @@ public class PaymentServiceImpl implements PaymentService {
 
         Payment payment = paymentRepository.findByTransactionRef(request.getTransactionRef())
                 .or(() -> paymentRepository.findFirstByTransactionRefContaining(request.getTransactionRef()))
-                .orElseThrow(() -> new ResourceNotFoundException("Payment", "transactionRef", request.getTransactionRef()));
+                .orElseThrow(
+                        () -> new ResourceNotFoundException("Payment", "transactionRef", request.getTransactionRef()));
 
         Long companyId = payment.getSubscription() != null && payment.getSubscription().getCompany() != null
-                ? payment.getSubscription().getCompany().getId() : null;
+                ? payment.getSubscription().getCompany().getId()
+                : null;
 
         if (companyId != null && !isSuperAdminRole(currentUser.getRole())
                 && !companySecurityEvaluator.isOwnerOrAdmin(currentUser.getId(), companyId)) {
@@ -280,8 +319,8 @@ public class PaymentServiceImpl implements PaymentService {
             return PaymentResponse.fromEntity(payment);
         }
 
-        if ("CANCELLED".equals(payment.getStatus())) {
-            throw new InvalidOperationException("Đơn thanh toán này đã bị hủy bỏ");
+        if ("CANCELLED".equalsIgnoreCase(payment.getStatus()) || "FAILED".equalsIgnoreCase(payment.getStatus())) {
+            throw new InvalidOperationException("Đơn thanh toán này đã bị hủy bỏ hoặc thất bại");
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -290,7 +329,8 @@ public class PaymentServiceImpl implements PaymentService {
         payment = paymentRepository.save(payment);
 
         executePaymentSuccess(payment, now);
-        log.info("[Payment] Đã xác nhận thành công đơn giao dịch {} cho công ty #{}", payment.getTransactionRef(), companyId);
+        log.info("[Payment] Đã xác nhận thành công đơn giao dịch {} cho công ty #{}", payment.getTransactionRef(),
+                companyId);
 
         return PaymentResponse.fromEntity(payment);
     }
@@ -304,9 +344,16 @@ public class PaymentServiceImpl implements PaymentService {
 
         Payment payment = paymentRepository.findByTransactionRef(request.getTransactionRef())
                 .or(() -> paymentRepository.findFirstByTransactionRefContaining(request.getTransactionRef()))
-                .orElseThrow(() -> new ResourceNotFoundException("Payment", "transactionRef", request.getTransactionRef()));
+                .orElseThrow(
+                        () -> new ResourceNotFoundException("Payment", "transactionRef", request.getTransactionRef()));
 
         if ("SUCCESS".equals(payment.getStatus())) {
+            return PaymentResponse.fromEntity(payment);
+        }
+
+        if ("CANCELLED".equalsIgnoreCase(payment.getStatus()) || "FAILED".equalsIgnoreCase(payment.getStatus())) {
+            log.warn("[Payment Webhook] Bỏ qua giao dịch #{} vì đơn đã ở trạng thái {}",
+                    payment.getTransactionRef(), payment.getStatus());
             return PaymentResponse.fromEntity(payment);
         }
 
@@ -358,41 +405,56 @@ public class PaymentServiceImpl implements PaymentService {
                     log.warn("[SePay Webhook] API Key không hợp lệ từ header Authorization");
                     throw new InvalidOperationException("Xác thực API Key Webhook SePay không hợp lệ");
                 }
+            } else if (sepayStrategy.hasWebhookAuthConfigured()) {
+                log.warn("[SePay Webhook] Từ chối request thiếu header xác thực (X-SePay-Signature / Authorization)");
+                throw new InvalidOperationException("Thiếu chữ ký xác thực Webhook SePay");
             }
         }
 
         String transferType = extractJsonStringField(rawBody, "transferType");
         String code = extractJsonStringField(rawBody, "code");
         String content = extractJsonStringField(rawBody, "content");
+        BigDecimal transferAmount = extractJsonDecimalField(rawBody, "transferAmount");
+        if (transferAmount == null) {
+            transferAmount = extractJsonDecimalField(rawBody, "amount");
+        }
 
         if (!transferType.isBlank() && !"in".equalsIgnoreCase(transferType)) {
             throw new InvalidOperationException("Bỏ qua giao dịch SePay không phải chiều nhận tiền (in)");
         }
 
         String rawSearch = (!code.isBlank()) ? code.trim() : content.trim();
+        if (rawSearch.isBlank()) {
+            throw new InvalidOperationException("Nội dung chuyển khoản không chứa mã thanh toán hợp lệ");
+        }
 
         Matcher matcher = Pattern.compile("\\d{6,}").matcher(rawSearch);
-        final String lookupKey = (!rawSearch.isBlank() && matcher.find()) ? matcher.group() : rawSearch;
+        final String lookupKey = matcher.find() ? matcher.group() : rawSearch;
 
-        Optional<Payment> paymentOpt = Optional.empty();
-        if (!rawSearch.isBlank()) {
-            paymentOpt = paymentRepository.findByTransactionRef(rawSearch)
-                    .or(() -> paymentRepository.findFirstByTransactionRefContaining(lookupKey));
-        }
-
-        // Hỗ trợ lệnh CLI test: `sepay sandbox simulate payment_in --amount 50000` (khi nội dung mô phỏng mặc định chưa gắn mã TP...)
-        if (paymentOpt.isEmpty()) {
-            paymentOpt = paymentRepository.findFirstByStatusOrderByCreatedAtDesc("PENDING");
-            paymentOpt.ifPresent(p -> log.info(
-                    "[SePay Webhook] Không khớp mã trực tiếp từ '{}', tự động khớp đơn PENDING mới nhất: {}",
-                    rawSearch, p.getTransactionRef()));
-        }
-
-        Payment payment = paymentOpt
+        Payment payment = paymentRepository.findByTransactionRef(rawSearch)
+                .or(() -> paymentRepository.findFirstByTransactionRefContaining(lookupKey))
                 .orElseThrow(() -> new ResourceNotFoundException("Payment", "sepayCode", lookupKey));
 
         if ("SUCCESS".equals(payment.getStatus())) {
             return PaymentResponse.fromEntity(payment);
+        }
+
+        if ("CANCELLED".equalsIgnoreCase(payment.getStatus()) || "FAILED".equalsIgnoreCase(payment.getStatus())) {
+            log.warn("[SePay Webhook] Bỏ qua giao dịch #{} vì đơn đã ở trạng thái {}",
+                    payment.getTransactionRef(), payment.getStatus());
+            return PaymentResponse.fromEntity(payment);
+        }
+
+        BigDecimal requiredAmount = payment.getAmount() != null ? payment.getAmount() : BigDecimal.ZERO;
+        if (requiredAmount.compareTo(BigDecimal.ZERO) > 0) {
+            if (transferAmount == null || transferAmount.compareTo(requiredAmount) < 0) {
+                log.warn(
+                        "[SePay Webhook] Đơn #{} chuyển thiếu tiền (nhận được={} VND, cần={} VND). Giữ trạng thái PENDING.",
+                        payment.getTransactionRef(),
+                        transferAmount != null ? transferAmount.toPlainString() : "0",
+                        requiredAmount.toPlainString());
+                return PaymentResponse.fromEntity(payment);
+            }
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -402,8 +464,8 @@ public class PaymentServiceImpl implements PaymentService {
         payment = paymentRepository.save(payment);
 
         executePaymentSuccess(payment, now);
-        log.info("[SePay Webhook] Giao dịch SePay #{} (code={}, content={}) đã được kích hoạt thành công",
-                payment.getTransactionRef(), code, content);
+        log.info("[SePay Webhook] Giao dịch SePay #{} (code={}, amount={} VND) đã được kích hoạt thành công",
+                payment.getTransactionRef(), code, transferAmount);
 
         return PaymentResponse.fromEntity(payment);
     }
@@ -418,7 +480,8 @@ public class PaymentServiceImpl implements PaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Payment", "transactionRef", transactionRef));
 
         Long companyId = payment.getSubscription() != null && payment.getSubscription().getCompany() != null
-                ? payment.getSubscription().getCompany().getId() : null;
+                ? payment.getSubscription().getCompany().getId()
+                : null;
 
         if (companyId != null && !isSuperAdminRole(currentUser.getRole())
                 && !companySecurityEvaluator.isOwnerOrAdmin(currentUser.getId(), companyId)) {
@@ -452,14 +515,16 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<PaymentResponse> getCompanyPayments(String currentUserEmail, Long companyId, Pageable pageable) {
+    public PageResponse<PaymentResponse> getCompanyPayments(String currentUserEmail, Long companyId,
+            Pageable pageable) {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = companyId != null ? companyId : TenantContext.getTenantId();
         if (targetCompanyId == null) {
             throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
         }
 
-        if (!isSuperAdminRole(currentUser.getRole()) && !companySecurityEvaluator.isMember(currentUser.getId(), targetCompanyId)) {
+        if (!isSuperAdminRole(currentUser.getRole())
+                && !companySecurityEvaluator.isMember(currentUser.getId(), targetCompanyId)) {
             throw new InvalidOperationException("Bạn không có quyền truy cập lịch sử thanh toán của công ty này");
         }
 
@@ -468,11 +533,13 @@ public class PaymentServiceImpl implements PaymentService {
         Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Direction.DESC, "createdAt");
         Pageable safePageable = PageRequest.of(validPage, validSize, sort);
 
-        Page<Payment> page = paymentRepository.findBySubscriptionCompanyIdOrderByCreatedAtDesc(targetCompanyId, safePageable);
+        Page<Payment> page = paymentRepository.findBySubscriptionCompanyIdOrderByCreatedAtDesc(targetCompanyId,
+                safePageable);
         java.util.List<PaymentResponse> items = page.getContent().stream()
                 .map(PaymentResponse::fromEntity)
                 .collect(java.util.stream.Collectors.toList());
-        return new PageResponse<>(items, page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());
+        return new PageResponse<>(items, page.getNumber(), page.getSize(), page.getTotalElements(),
+                page.getTotalPages());
     }
 
     @Override
@@ -483,13 +550,42 @@ public class PaymentServiceImpl implements PaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", paymentId));
 
         Long companyId = payment.getSubscription() != null && payment.getSubscription().getCompany() != null
-                ? payment.getSubscription().getCompany().getId() : null;
+                ? payment.getSubscription().getCompany().getId()
+                : null;
 
-        if (companyId != null && !isSuperAdminRole(currentUser.getRole()) && !companySecurityEvaluator.isMember(currentUser.getId(), companyId)) {
+        if (companyId != null && !isSuperAdminRole(currentUser.getRole())
+                && !companySecurityEvaluator.isMember(currentUser.getId(), companyId)) {
             throw new InvalidOperationException("Bạn không có quyền truy cập chi tiết giao dịch này");
         }
 
         return PaymentResponse.fromEntity(payment);
+    }
+
+    @Override
+    @Transactional
+    public int expireStalePendingPayments() {
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(15);
+        java.util.List<Payment> stalePayments = paymentRepository.findByStatusAndCreatedAtBefore("PENDING", cutoff);
+        int expiredCount = 0;
+
+        for (Payment payment : stalePayments) {
+            payment.setStatus("CANCELLED");
+            paymentRepository.save(payment);
+
+            Subscription sub = payment.getSubscription();
+            if (sub != null && sub.getPendingPlanId() != null
+                    && payment.getTransactionRef() != null
+                    && payment.getTransactionRef().startsWith("UPG")) {
+                sub.setPendingPlanId(null);
+                subscriptionRepository.save(sub);
+            }
+            expiredCount++;
+        }
+
+        if (expiredCount > 0) {
+            log.info("[Payment Expiration] Đã tự động hủy {} đơn thanh toán PENDING quá hạn 15 phút", expiredCount);
+        }
+        return expiredCount;
     }
 
     private void executePaymentSuccess(Payment payment, LocalDateTime now) {
@@ -500,6 +596,7 @@ public class PaymentServiceImpl implements PaymentService {
 
         String ref = payment.getTransactionRef() != null ? payment.getTransactionRef() : "";
         boolean isRenew = ref.startsWith("RNW");
+        boolean isDowngrade = ref.startsWith("DWG_");
         int months = ref.contains("_12M_") ? 12 : 1;
 
         if (isRenew) {
@@ -511,8 +608,31 @@ public class PaymentServiceImpl implements PaymentService {
             sub.setStatus("ACTIVE");
             sub.setEndAt(newEndAt);
             sub.setPendingPlanId(null);
+            sub.setPendingDurationMonths(null);
             subscriptionRepository.save(sub);
             log.info("[Payment Success] Đã gia hạn thành công Subscription #{} đến ngày {}", sub.getId(), newEndAt);
+        } else if (isDowngrade) {
+            // Thanh toán chuyển xuống gói trả phí thấp hơn: giữ trạng thái chờ chuyển + số
+            // tháng vào cuối chu kỳ
+            String[] parts = ref.split("_");
+            Long targetPlanId = null;
+            if (parts.length >= 2) {
+                try {
+                    targetPlanId = Long.parseLong(parts[1]);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            if (targetPlanId != null) {
+                Plan targetPlan = planRepository.findById(targetPlanId).orElse(null);
+                if (targetPlan != null) {
+                    sub.setPendingPlanId(targetPlan.getId());
+                    sub.setPendingDurationMonths(months);
+                    subscriptionRepository.save(sub);
+                    log.info(
+                            "[Payment Success] Đã thanh toán đặt lịch chuyển Subscription #{} sang gói {} ({} tháng) vào cuối chu kỳ ({})",
+                            sub.getId(), targetPlan.getName(), months, sub.getEndAt());
+                }
+            }
         } else {
             // Nâng cấp gói cước UPGRADE: lấy từ pendingPlanId của Subscription
             Long targetPlanId = sub.getPendingPlanId();
@@ -526,6 +646,7 @@ public class PaymentServiceImpl implements PaymentService {
                 sub.setStartAt(now);
                 sub.setEndAt(now.plusMonths(months));
                 sub.setPendingPlanId(null);
+                sub.setPendingDurationMonths(null);
                 subscriptionRepository.save(sub);
                 log.info("[Payment Success] Đã nâng cấp thành công Subscription #{} sang gói {} đến ngày {}",
                         sub.getId(), targetPlan.getName(), sub.getEndAt());
@@ -541,7 +662,8 @@ public class PaymentServiceImpl implements PaymentService {
                 || currentSub.getPlan().getPrice().compareTo(BigDecimal.ZERO) <= 0) {
             return false;
         }
-        if (currentSub.getStartAt() != null && Duration.between(currentSub.getStartAt(), currentSub.getEndAt()).toDays() > 60) {
+        if (currentSub.getStartAt() != null
+                && Duration.between(currentSub.getStartAt(), currentSub.getEndAt()).toDays() > 60) {
             return true;
         }
         return Duration.between(now, currentSub.getEndAt()).toDays() > 30;
@@ -563,5 +685,21 @@ public class PaymentServiceImpl implements PaymentService {
         Pattern pattern = Pattern.compile("\"" + Pattern.quote(fieldName) + "\"\\s*:\\s*\"([^\"]*)\"");
         Matcher matcher = pattern.matcher(json);
         return matcher.find() ? matcher.group(1) : "";
+    }
+
+    private BigDecimal extractJsonDecimalField(String json, String fieldName) {
+        if (json == null || fieldName == null) {
+            return null;
+        }
+        Pattern pattern = Pattern.compile("\"" + Pattern.quote(fieldName) + "\"\\s*:\\s*\"?([0-9]+(?:\\.[0-9]+)?)\"?");
+        Matcher matcher = pattern.matcher(json);
+        if (matcher.find()) {
+            try {
+                return new BigDecimal(matcher.group(1));
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 }

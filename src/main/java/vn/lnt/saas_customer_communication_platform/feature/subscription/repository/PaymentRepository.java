@@ -24,6 +24,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     Optional<Payment> findFirstByStatusOrderByCreatedAtDesc(String status);
 
+    List<Payment> findByStatusAndCreatedAtBefore(String status, LocalDateTime cutoff);
+
     List<Payment> findBySubscriptionCompanyIdOrderByCreatedAtDesc(Long companyId);
 
     Page<Payment> findBySubscriptionCompanyIdOrderByCreatedAtDesc(Long companyId, Pageable pageable);

@@ -20,6 +20,7 @@ import vn.lnt.saas_customer_communication_platform.feature.subscription.entity.P
 import vn.lnt.saas_customer_communication_platform.feature.subscription.entity.Plan;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.entity.Subscription;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.repository.PaymentRepository;
+import vn.lnt.saas_customer_communication_platform.feature.subscription.repository.SubscriptionRepository;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.service.PaymentService;
 import vn.lnt.saas_customer_communication_platform.feature.superadmin.dto.SuperAdminPaymentItemDto;
 import vn.lnt.saas_customer_communication_platform.feature.superadmin.dto.SuperAdminPaymentStatsDto;
@@ -36,15 +37,18 @@ public class SuperAdminPaymentServiceImpl implements SuperAdminPaymentService {
     private static final Logger log = LoggerFactory.getLogger(SuperAdminPaymentServiceImpl.class);
 
     private final PaymentRepository paymentRepository;
+    private final SubscriptionRepository subscriptionRepository;
     private final PaymentService paymentService;
     private final CompanyMemberRepository companyMemberRepository;
     private final UserRepository userRepository;
 
     public SuperAdminPaymentServiceImpl(PaymentRepository paymentRepository,
+                                        SubscriptionRepository subscriptionRepository,
                                         PaymentService paymentService,
                                         CompanyMemberRepository companyMemberRepository,
                                         UserRepository userRepository) {
         this.paymentRepository = paymentRepository;
+        this.subscriptionRepository = subscriptionRepository;
         this.paymentService = paymentService;
         this.companyMemberRepository = companyMemberRepository;
         this.userRepository = userRepository;
@@ -164,6 +168,14 @@ public class SuperAdminPaymentServiceImpl implements SuperAdminPaymentService {
         payment.setStatus("CANCELLED");
         payment = paymentRepository.save(payment);
 
+        Subscription sub = payment.getSubscription();
+        if (sub != null && sub.getPendingPlanId() != null
+                && payment.getTransactionRef() != null
+                && payment.getTransactionRef().startsWith("UPG")) {
+            sub.setPendingPlanId(null);
+            subscriptionRepository.save(sub);
+        }
+
         log.info("[Super Admin] {} đã hủy giao dịch #{} ({})",
                 currentUserEmail, payment.getId(), payment.getTransactionRef());
 
@@ -186,6 +198,8 @@ public class SuperAdminPaymentServiceImpl implements SuperAdminPaymentService {
             dto.setOrderType("RENEW");
         } else if (ref.startsWith("UPG")) {
             dto.setOrderType("UPGRADE");
+        } else if (ref.startsWith("DWG")) {
+            dto.setOrderType("DOWNGRADE");
         } else {
             dto.setOrderType("OTHER");
         }

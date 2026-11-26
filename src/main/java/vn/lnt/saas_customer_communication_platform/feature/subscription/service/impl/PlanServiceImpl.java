@@ -603,6 +603,11 @@ public class PlanServiceImpl implements PlanService {
             throw new InvalidOperationException("Gói được chọn có mức giá cao hơn hoặc tương đương gói hiện tại. Vui lòng sử dụng tính năng Nâng cấp gói.");
         }
 
+        // Đối với gói trả phí (VD: Enterprise -> Pro), bắt buộc phải qua luồng thanh toán trước khi giữ trạng thái chuyển gói
+        if (targetPlan.getPrice() != null && targetPlan.getPrice().compareTo(java.math.BigDecimal.ZERO) > 0) {
+            throw new InvalidOperationException("Chuyển sang gói trả phí cần hoàn tất thanh toán trước khi giữ trạng thái chuyển gói. Vui lòng sử dụng luồng thanh toán.");
+        }
+
         // Kiểm tra giới hạn tài nguyên trước khi cho phép hạ cấp
         long activeMembersCount = companyMemberRepository.countByIdCompanyIdAndStatus(targetCompanyId, CompanyMemberStatus.ACTIVE);
         if (targetPlan.getMaxUser() != null && activeMembersCount > targetPlan.getMaxUser()) {
@@ -641,11 +646,13 @@ public class PlanServiceImpl implements PlanService {
             currentSub.setStartAt(now);
             currentSub.setEndAt(targetPlan.getPrice().compareTo(java.math.BigDecimal.ZERO) == 0 ? null : now.plusMonths(1)); // Gói free duy trì vĩnh viễn
             currentSub.setPendingPlanId(null);
+            currentSub.setPendingDurationMonths(null);
             subscriptionRepository.save(currentSub);
             effectiveDate = now;
         } else {
-            // Đặt lịch hạ cấp vào cuối chu kỳ hiện tại
+            // Đặt lịch hạ cấp xuống gói Miễn phí vào cuối chu kỳ hiện tại
             currentSub.setPendingPlanId(targetPlan.getId());
+            currentSub.setPendingDurationMonths(null);
             subscriptionRepository.save(currentSub);
             effectiveDate = currentSub.getEndAt();
         }
@@ -661,33 +668,6 @@ public class PlanServiceImpl implements PlanService {
                 : "Đã ghi nhận yêu cầu hạ cấp sang gói " + targetPlan.getName() + ". Gói mới sẽ chính thức có hiệu lực vào cuối chu kỳ hiện tại (" + effectiveDate.toLocalDate() + ").");
 
         return resp;
-    }
-
-    @Override
-    @Transactional
-    public CompanySubscriptionResponse cancelPendingDowngrade(String currentUserEmail, Long companyId) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = companyId != null ? companyId : TenantContext.getTenantId();
-        if (targetCompanyId == null) {
-            throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
-        }
-
-        if (!isSuperAdminRole(currentUser.getRole()) && !companySecurityEvaluator.isOwnerOrAdmin(currentUser.getId(), targetCompanyId)) {
-            throw new InvalidOperationException("Chỉ chủ sở hữu (Owner) hoặc quản trị viên (Admin) của công ty mới có quyền hủy yêu cầu hạ cấp");
-        }
-
-        Subscription currentSub = subscriptionRepository.findFirstByCompanyIdAndStatusOrderByEndAtDesc(targetCompanyId, "ACTIVE")
-                .or(() -> subscriptionRepository.findFirstByCompanyIdOrderByCreatedAtDesc(targetCompanyId))
-                .orElseThrow(() -> new InvalidOperationException("Không tìm thấy thông tin gói dịch vụ của công ty"));
-
-        if (currentSub.getPendingPlanId() == null) {
-            throw new InvalidOperationException("Công ty không có yêu cầu hạ cấp gói nào đang chờ xử lý");
-        }
-
-        currentSub.setPendingPlanId(null);
-        Subscription saved = subscriptionRepository.save(currentSub);
-
-        return CompanySubscriptionResponse.fromEntity(saved, null);
     }
 
     @Override
@@ -796,15 +776,19 @@ public class PlanServiceImpl implements PlanService {
                 }
 
                 if (targetPlan != null) {
+                    int pendingMonths = (sub.getPendingDurationMonths() != null && sub.getPendingDurationMonths() > 0)
+                            ? sub.getPendingDurationMonths()
+                            : 1;
                     sub.setPlan(targetPlan);
                     sub.setStatus("ACTIVE");
                     sub.setStartAt(now);
                     if (targetPlan.getPrice().compareTo(java.math.BigDecimal.ZERO) == 0) {
                         sub.setEndAt(null); // Gói free duy trì vĩnh viễn (không giới hạn thời gian)
                     } else {
-                        sub.setEndAt(now.plusMonths(1));
+                        sub.setEndAt(now.plusMonths(pendingMonths));
                     }
                     sub.setPendingPlanId(null);
+                    sub.setPendingDurationMonths(null);
                     subscriptionRepository.save(sub);
 
                     // Xử lý tài nguyên kênh nếu gói mới có giới hạn kênh thấp hơn số kênh hiện tại của công ty

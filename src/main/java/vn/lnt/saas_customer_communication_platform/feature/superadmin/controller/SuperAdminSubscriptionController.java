@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.lnt.saas_customer_communication_platform.dto.ApiResponse;
 import vn.lnt.saas_customer_communication_platform.dto.PageResponse;
 import vn.lnt.saas_customer_communication_platform.feature.superadmin.dto.ExtendSubscriptionRequest;
+import vn.lnt.saas_customer_communication_platform.feature.superadmin.dto.SuperAdminAssignPlanRequest;
 import vn.lnt.saas_customer_communication_platform.feature.superadmin.dto.SuperAdminSubscriptionItemDto;
 import vn.lnt.saas_customer_communication_platform.feature.superadmin.dto.SuperAdminSubscriptionStatsDto;
 import vn.lnt.saas_customer_communication_platform.feature.superadmin.service.SuperAdminSubscriptionService;
@@ -66,6 +67,17 @@ public class SuperAdminSubscriptionController {
         String currentUserEmail = jwt.getSubject();
         SuperAdminSubscriptionItemDto response = subscriptionService.extendSubscription(currentUserEmail, id, request);
         return ResponseEntity.ok(ApiResponse.success("Gia hạn thuê bao thành công", response));
+    }
+
+    @PostMapping("/{id}/activate-upgrade")
+    public ResponseEntity<ApiResponse<SuperAdminSubscriptionItemDto>> activateOrUpgradeSubscription(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long id,
+            @Valid @RequestBody SuperAdminAssignPlanRequest request) {
+
+        String currentUserEmail = jwt.getSubject();
+        SuperAdminSubscriptionItemDto response = subscriptionService.activateOrUpgradeSubscription(currentUserEmail, id, request);
+        return ResponseEntity.ok(ApiResponse.success("Kích hoạt / Nâng cấp thuê bao thành công", response));
     }
 
     @PostMapping("/{id}/cancel-to-free")

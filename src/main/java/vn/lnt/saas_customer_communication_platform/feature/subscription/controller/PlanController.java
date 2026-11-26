@@ -146,15 +146,6 @@ public class PlanController {
         return ResponseEntity.ok(ApiResponse.success(response.getMessage(), response));
     }
 
-    @DeleteMapping("/downgrade/cancel")
-    public ResponseEntity<ApiResponse<vn.lnt.saas_customer_communication_platform.feature.subscription.dto.CompanySubscriptionResponse>> cancelPendingDowngrade(
-            @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId) {
-        String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        var response = planService.cancelPendingDowngrade(currentUserEmail, companyId);
-        return ResponseEntity.ok(ApiResponse.success("Đã hủy yêu cầu hạ cấp gói cước thành công", response));
-    }
-
     @PostMapping("/renew")
     public ResponseEntity<ApiResponse<vn.lnt.saas_customer_communication_platform.feature.subscription.dto.RenewSubscriptionResponse>> renewSubscription(
             @AuthenticationPrincipal Jwt jwt,

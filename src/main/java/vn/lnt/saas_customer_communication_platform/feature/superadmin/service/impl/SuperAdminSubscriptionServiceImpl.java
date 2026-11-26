@@ -21,6 +21,7 @@ import vn.lnt.saas_customer_communication_platform.feature.subscription.entity.S
 import vn.lnt.saas_customer_communication_platform.feature.subscription.repository.PlanRepository;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.repository.SubscriptionRepository;
 import vn.lnt.saas_customer_communication_platform.feature.superadmin.dto.ExtendSubscriptionRequest;
+import vn.lnt.saas_customer_communication_platform.feature.superadmin.dto.SuperAdminAssignPlanRequest;
 import vn.lnt.saas_customer_communication_platform.feature.superadmin.dto.SuperAdminSubscriptionItemDto;
 import vn.lnt.saas_customer_communication_platform.feature.superadmin.dto.SuperAdminSubscriptionStatsDto;
 import vn.lnt.saas_customer_communication_platform.feature.superadmin.service.SuperAdminSubscriptionService;
@@ -146,6 +147,48 @@ public class SuperAdminSubscriptionServiceImpl implements SuperAdminSubscription
 
     @Override
     @Transactional
+    public SuperAdminSubscriptionItemDto activateOrUpgradeSubscription(
+            String currentUserEmail,
+            Long subscriptionId,
+            SuperAdminAssignPlanRequest request) {
+
+        validateSuperAdmin(currentUserEmail);
+
+        Subscription sub = subscriptionRepository.findById(subscriptionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Subscription", "id", subscriptionId));
+
+        Plan targetPlan = planRepository.findById(request.getPlanId())
+                .orElseThrow(() -> new ResourceNotFoundException("Plan", "id", request.getPlanId()));
+
+        if (targetPlan.getStatus() != PlanStatus.ACTIVE) {
+            throw new InvalidOperationException("Gói dịch vụ được chọn hiện không ở trạng thái hoạt động (ACTIVE)");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        int months = (request.getDurationMonths() != null && request.getDurationMonths() > 0)
+                ? request.getDurationMonths() : 1;
+
+        sub.setPlan(targetPlan);
+        sub.setStatus("ACTIVE");
+        sub.setStartAt(now);
+        if (targetPlan.getPrice() != null && targetPlan.getPrice().compareTo(BigDecimal.ZERO) == 0) {
+            sub.setEndAt(null);
+        } else {
+            sub.setEndAt(now.plusMonths(months));
+        }
+        sub.setPendingPlanId(null);
+        sub.setPendingDurationMonths(null);
+        sub = subscriptionRepository.save(sub);
+
+        log.info("[Super Admin] {} đã kích hoạt/nâng cấp Subscription #{} (Company ID={}) sang gói {} ({} tháng). Ghi chú: {}",
+                currentUserEmail, sub.getId(), sub.getCompany() != null ? sub.getCompany().getId() : null,
+                targetPlan.getName(), months, request.getNote());
+
+        return mapToItemDto(sub);
+    }
+
+    @Override
+    @Transactional
     public SuperAdminSubscriptionItemDto cancelToFree(String currentUserEmail, Long subscriptionId, String reason) {
         validateSuperAdmin(currentUserEmail);
 
@@ -160,6 +203,7 @@ public class SuperAdminSubscriptionServiceImpl implements SuperAdminSubscription
         sub.setStartAt(LocalDateTime.now());
         sub.setEndAt(null); // Gói Starter miễn phí vĩnh viễn
         sub.setPendingPlanId(null);
+        sub.setPendingDurationMonths(null);
         sub.setStatus("ACTIVE");
         sub = subscriptionRepository.save(sub);
 

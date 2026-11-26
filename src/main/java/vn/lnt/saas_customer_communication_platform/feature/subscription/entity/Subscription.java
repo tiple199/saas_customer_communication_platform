@@ -24,6 +24,9 @@ public class Subscription {
     @Column(name = "pending_plan_id")
     private Long pendingPlanId;
 
+    @Column(name = "pending_duration_months")
+    private Integer pendingDurationMonths;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -90,6 +93,14 @@ public class Subscription {
 
     public void setPendingPlanId(Long pendingPlanId) {
         this.pendingPlanId = pendingPlanId;
+    }
+
+    public Integer getPendingDurationMonths() {
+        return pendingDurationMonths;
+    }
+
+    public void setPendingDurationMonths(Integer pendingDurationMonths) {
+        this.pendingDurationMonths = pendingDurationMonths;
     }
 
     public LocalDateTime getCreatedAt() {

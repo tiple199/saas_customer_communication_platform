@@ -25,5 +25,7 @@ public interface PaymentService {
     PageResponse<PaymentResponse> getCompanyPayments(String currentUserEmail, Long companyId, Pageable pageable);
 
     PaymentResponse getPaymentById(String currentUserEmail, Long paymentId);
+
+    int expireStalePendingPayments();
 }
 

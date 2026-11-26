@@ -13,6 +13,7 @@ public class CompanySubscriptionResponse {
     private LocalDateTime startAt;
     private LocalDateTime endAt;
     private Long pendingPlanId;
+    private Integer pendingDurationMonths;
     private PlanResponse pendingPlan;
     private UsageStatsDto usage;
 
@@ -31,6 +32,7 @@ public class CompanySubscriptionResponse {
         resp.setStartAt(subscription.getStartAt());
         resp.setEndAt(subscription.getEndAt());
         resp.setPendingPlanId(subscription.getPendingPlanId());
+        resp.setPendingDurationMonths(subscription.getPendingDurationMonths());
         resp.setPendingPlan(pendingPlan);
         return resp;
     }
@@ -89,6 +91,14 @@ public class CompanySubscriptionResponse {
 
     public void setPendingPlanId(Long pendingPlanId) {
         this.pendingPlanId = pendingPlanId;
+    }
+
+    public Integer getPendingDurationMonths() {
+        return pendingDurationMonths;
+    }
+
+    public void setPendingDurationMonths(Integer pendingDurationMonths) {
+        this.pendingDurationMonths = pendingDurationMonths;
     }
 
     public PlanResponse getPendingPlan() {

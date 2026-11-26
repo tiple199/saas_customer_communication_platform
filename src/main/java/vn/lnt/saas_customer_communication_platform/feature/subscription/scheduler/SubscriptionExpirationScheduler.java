@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import vn.lnt.saas_customer_communication_platform.feature.subscription.service.PaymentService;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.service.PlanService;
 
 @Component
@@ -12,9 +13,11 @@ public class SubscriptionExpirationScheduler {
     private static final Logger log = LoggerFactory.getLogger(SubscriptionExpirationScheduler.class);
 
     private final PlanService planService;
+    private final PaymentService paymentService;
 
-    public SubscriptionExpirationScheduler(PlanService planService) {
+    public SubscriptionExpirationScheduler(PlanService planService, PaymentService paymentService) {
         this.planService = planService;
+        this.paymentService = paymentService;
     }
 
     /**
@@ -43,6 +46,18 @@ public class SubscriptionExpirationScheduler {
             log.info("Tổng số gói cước sắp hết hạn cần lưu ý: {}", count);
         } catch (Exception e) {
             log.error("Lỗi ngoại lệ trong quá trình quét cảnh báo sắp hết hạn: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Tự động hủy các đơn thanh toán PENDING quá hạn 15 phút (mặc định quét mỗi 5 phút).
+     */
+    @Scheduled(fixedDelayString = "${app.payment.expire-check-ms:300000}")
+    public void runExpireStalePaymentsJob() {
+        try {
+            paymentService.expireStalePendingPayments();
+        } catch (Exception e) {
+            log.error("Lỗi ngoại lệ trong quá trình tự động hủy đơn PENDING quá hạn: {}", e.getMessage(), e);
         }
     }
 }

@@ -263,7 +263,9 @@ public class CompanyServiceImpl implements CompanyService {
     public CompanyMemberResponse addMember(String currentUserEmail, Long companyId, AddMemberRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = resolveTargetCompanyId(companyId);
-        getCompanyByIdOrThrow(targetCompanyId);
+        // Khóa bi quan (PESSIMISTIC_WRITE) trên bản ghi Company để chống race condition vượt quá maxUser khi nhiều request thêm thành viên cùng lúc
+        companyRepository.findByIdForUpdate(targetCompanyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", targetCompanyId));
 
         getActiveAdminOrOwnerMember(currentUser, targetCompanyId,
                 "Chỉ người sở hữu hoặc quản trị viên mới có quyền thêm thành viên vào công ty");
@@ -307,7 +309,12 @@ public class CompanyServiceImpl implements CompanyService {
     public CompanyMemberResponse updateMemberStatus(String currentUserEmail, Long companyId, Long memberUserId, UpdateMemberStatusRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = resolveTargetCompanyId(companyId);
-        getCompanyByIdOrThrow(targetCompanyId);
+        if (request.getStatus() == CompanyMemberStatus.ACTIVE) {
+            companyRepository.findByIdForUpdate(targetCompanyId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Company", "id", targetCompanyId));
+        } else {
+            getCompanyByIdOrThrow(targetCompanyId);
+        }
 
         CompanyMember inviterMember = getActiveAdminOrOwnerMember(currentUser, targetCompanyId,
                 "Chỉ người sở hữu hoặc quản trị viên mới có quyền cập nhật trạng thái thành viên");
@@ -344,7 +351,9 @@ public class CompanyServiceImpl implements CompanyService {
     public CompanyMemberResponse createMemberAccount(String currentUserEmail, Long companyId, CreateMemberAccountRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = resolveTargetCompanyId(companyId);
-        getCompanyByIdOrThrow(targetCompanyId);
+        // Khóa bi quan (PESSIMISTIC_WRITE) trên bản ghi Company để chống race condition vượt quá maxUser khi tạo tài khoản đồng thời
+        companyRepository.findByIdForUpdate(targetCompanyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", targetCompanyId));
 
         CompanyMember inviterMember = getActiveAdminOrOwnerMember(currentUser, targetCompanyId,
                 "Chỉ người sở hữu hoặc quản trị viên mới có quyền tạo tài khoản thành viên");

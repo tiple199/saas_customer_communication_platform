@@ -103,6 +103,11 @@ public class SePayPaymentStrategy implements PaymentGatewayStrategy {
         return resp;
     }
 
+    public boolean hasWebhookAuthConfigured() {
+        return (webhookSecret != null && !webhookSecret.isBlank())
+                || (apiKey != null && !apiKey.isBlank());
+    }
+
     /**
      * Xác thực chữ ký HMAC-SHA256 từ SePay CLI / Webhook:
      * - Header X-SePay-Signature: sha256=<hex>
@@ -111,7 +116,7 @@ public class SePayPaymentStrategy implements PaymentGatewayStrategy {
      */
     public boolean verifyHmacSignature(String rawBody, String timestamp, String signatureHeader) {
         if (webhookSecret == null || webhookSecret.isBlank()) {
-            return true;
+            return false;
         }
         if (rawBody == null || timestamp == null || timestamp.isBlank()
                 || signatureHeader == null || signatureHeader.isBlank()) {
@@ -120,7 +125,10 @@ public class SePayPaymentStrategy implements PaymentGatewayStrategy {
         try {
             String payloadToSign = timestamp.trim() + "." + rawBody;
             String expected = "sha256=" + hmacSha256(payloadToSign, webhookSecret.trim());
-            return expected.equalsIgnoreCase(signatureHeader.trim());
+            return java.security.MessageDigest.isEqual(
+                    expected.toLowerCase(java.util.Locale.ROOT).getBytes(StandardCharsets.UTF_8),
+                    signatureHeader.trim().toLowerCase(java.util.Locale.ROOT).getBytes(StandardCharsets.UTF_8)
+            );
         } catch (Exception e) {
             log.error("[SePay Strategy] Lỗi tính HMAC-SHA256: {}", e.getMessage());
             return false;
@@ -141,7 +149,7 @@ public class SePayPaymentStrategy implements PaymentGatewayStrategy {
             }
         }
         if (apiKey == null || apiKey.isBlank()) {
-            return true;
+            return false;
         }
         if (signature == null || signature.isBlank()) {
             return false;
@@ -152,7 +160,10 @@ public class SePayPaymentStrategy implements PaymentGatewayStrategy {
         } else if (cleanHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
             cleanHeader = cleanHeader.substring(7).trim();
         }
-        return apiKey.trim().equals(cleanHeader);
+        return java.security.MessageDigest.isEqual(
+                apiKey.trim().getBytes(StandardCharsets.UTF_8),
+                cleanHeader.getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     private String hmacSha256(String data, String key) throws Exception {
