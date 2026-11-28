@@ -49,6 +49,8 @@ public class SecurityConfig {
             "/api/v1/public/widget/**",
             "/api/v1/payments/webhook",
             "/api/v1/payments/webhook/**",
+            "/api/v1/companies/invitations/accept-by-token",
+            "/api/v1/companies/invitations/reject-by-token",
             "/v3/api-docs/**",
             "/swagger-ui/**",
             "/swagger-ui.html",

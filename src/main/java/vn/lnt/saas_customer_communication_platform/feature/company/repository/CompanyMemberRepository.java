@@ -13,6 +13,8 @@ public interface CompanyMemberRepository extends JpaRepository<CompanyMember, Co
 
     List<CompanyMember> findByIdUserId(Long userId);
 
+    List<CompanyMember> findByIdUserIdAndStatus(Long userId, CompanyMemberStatus status);
+
     List<CompanyMember> findByIdCompanyId(Long companyId);
 
     Optional<CompanyMember> findByIdUserIdAndIdCompanyId(Long userId, Long companyId);
@@ -24,4 +26,6 @@ public interface CompanyMemberRepository extends JpaRepository<CompanyMember, Co
     long countByIdCompanyIdAndStatus(Long companyId, CompanyMemberStatus status);
 
     Optional<CompanyMember> findByIdCompanyIdAndRole(Long companyId, CompanyMemberRole role);
+
+    Optional<CompanyMember> findByInvitationToken(String invitationToken);
 }

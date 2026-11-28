@@ -45,6 +45,20 @@ public class CompanyController {
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách công ty thành công", response));
     }
 
+    @PostMapping("/invitations/accept-by-token")
+    public ResponseEntity<ApiResponse<CompanyResponse>> acceptInvitationByToken(
+            @RequestParam String token) {
+        CompanyResponse response = companyService.acceptInvitationByToken(token);
+        return ResponseEntity.ok(ApiResponse.success("Đã xác nhận lời mời tham gia công ty thành công", response));
+    }
+
+    @PostMapping("/invitations/reject-by-token")
+    public ResponseEntity<ApiResponse<Void>> rejectInvitationByToken(
+            @RequestParam String token) {
+        companyService.rejectInvitationByToken(token);
+        return ResponseEntity.ok(ApiResponse.success("Đã từ chối lời mời tham gia công ty", null));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<CompanyResponse>> getCompanyById(
             @AuthenticationPrincipal Jwt jwt,

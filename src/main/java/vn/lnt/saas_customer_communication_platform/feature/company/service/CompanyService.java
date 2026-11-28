@@ -31,4 +31,8 @@ public interface CompanyService {
     CompanyMemberResponse updateMemberStatus(String currentUserEmail, Long companyId, Long memberUserId, UpdateMemberStatusRequest request);
 
     CompanyMemberResponse createMemberAccount(String currentUserEmail, Long companyId, CreateMemberAccountRequest request);
+
+    CompanyResponse acceptInvitationByToken(String token);
+
+    void rejectInvitationByToken(String token);
 }

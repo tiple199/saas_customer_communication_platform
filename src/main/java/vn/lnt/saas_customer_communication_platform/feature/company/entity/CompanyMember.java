@@ -21,6 +21,12 @@ public class CompanyMember {
     @Column(name = "joined_at")
     private LocalDateTime joinedAt;
 
+    @Column(name = "invitation_token", unique = true)
+    private String invitationToken;
+
+    @Column(name = "invitation_expires_at")
+    private LocalDateTime invitationExpiresAt;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -62,6 +68,22 @@ public class CompanyMember {
 
     public void setId(CompanyMemberId id) {
         this.id = id;
+    }
+
+    public String getInvitationToken() {
+        return invitationToken;
+    }
+
+    public void setInvitationToken(String invitationToken) {
+        this.invitationToken = invitationToken;
+    }
+
+    public LocalDateTime getInvitationExpiresAt() {
+        return invitationExpiresAt;
+    }
+
+    public void setInvitationExpiresAt(LocalDateTime invitationExpiresAt) {
+        this.invitationExpiresAt = invitationExpiresAt;
     }
 
     public CompanyMemberRole getRole() {
