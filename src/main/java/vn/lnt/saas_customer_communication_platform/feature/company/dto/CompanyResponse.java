@@ -2,6 +2,7 @@ package vn.lnt.saas_customer_communication_platform.feature.company.dto;
 
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.Company;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole;
+import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyStatus;
 
 import java.time.LocalDateTime;
 
@@ -39,7 +40,7 @@ public class CompanyResponse {
                 company.getId(),
                 company.getName(),
                 company.getLogoUrl(),
-                company.getStatus(),
+                company.getStatus() != null ? company.getStatus().name() : CompanyStatus.ACTIVE.name(),
                 userRole,
                 joinedAt,
                 company.getCreatedAt(),

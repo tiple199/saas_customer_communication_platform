@@ -7,6 +7,8 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserStatus;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.entity.Plan;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.repository.PlanRepository;
@@ -45,15 +47,15 @@ public class DataInitializer implements CommandLineRunner {
                     superAdminEmail,
                     passwordEncoder.encode(superAdminPassword),
                     superAdminFullName,
-                    "ROLE_SUPER_ADMIN"
+                    UserRole.ROLE_SUPER_ADMIN
             );
-            superAdmin.setStatus("ACTIVE");
+            superAdmin.setStatus(UserStatus.ACTIVE);
             userRepository.save(superAdmin);
             log.info("[DataInitializer] Đã khởi tạo tài khoản Super Admin mặc định: {}", superAdminEmail);
         } else {
             User existing = existingOpt.get();
-            if (!"ROLE_SUPER_ADMIN".equals(existing.getRole())) {
-                existing.setRole("ROLE_SUPER_ADMIN");
+            if (existing.getRole() != UserRole.ROLE_SUPER_ADMIN) {
+                existing.setRole(UserRole.ROLE_SUPER_ADMIN);
                 userRepository.save(existing);
                 log.info("[DataInitializer] Đã cập nhật quyền ROLE_SUPER_ADMIN cho tài khoản: {}", superAdminEmail);
             }

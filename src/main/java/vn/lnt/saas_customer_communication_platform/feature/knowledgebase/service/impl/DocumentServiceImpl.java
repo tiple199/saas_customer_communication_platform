@@ -63,16 +63,16 @@ public class DocumentServiceImpl implements DocumentService {
     private final PlanLimitEnforcementService planLimitEnforcementService;
 
     public DocumentServiceImpl(DocumentRepository documentRepository,
-                               DocumentChunkRepository documentChunkRepository,
-                               KnowledgeBaseRepository knowledgeBaseRepository,
-                               FileStorageService fileStorageService,
-                               UserRepository userRepository,
-                               CompanyRepository companyRepository,
-                               CompanyMemberRepository companyMemberRepository,
-                               DocumentParserManager documentParserManager,
-                               TextChunker textChunker,
-                               EmbeddingService embeddingService,
-                               PlanLimitEnforcementService planLimitEnforcementService) {
+            DocumentChunkRepository documentChunkRepository,
+            KnowledgeBaseRepository knowledgeBaseRepository,
+            FileStorageService fileStorageService,
+            UserRepository userRepository,
+            CompanyRepository companyRepository,
+            CompanyMemberRepository companyMemberRepository,
+            DocumentParserManager documentParserManager,
+            TextChunker textChunker,
+            EmbeddingService embeddingService,
+            PlanLimitEnforcementService planLimitEnforcementService) {
         this.documentRepository = documentRepository;
         this.documentChunkRepository = documentChunkRepository;
         this.knowledgeBaseRepository = knowledgeBaseRepository;
@@ -88,13 +88,18 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     @Transactional
-    public DocumentResponse uploadDocument(String currentUserEmail, Long companyId, Long knowledgeBaseId, MultipartFile file) {
+    public DocumentResponse uploadDocument(String currentUserEmail, Long companyId, Long knowledgeBaseId,
+            MultipartFile file) {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = resolveTargetCompanyId(companyId);
-        Company company = getCompanyByIdOrThrow(targetCompanyId);
+        // Khóa bi quan (PESSIMISTIC_WRITE) trên bản ghi Company để chống race condition
+        // vượt quá storageLimit
+        Company company = companyRepository.findByIdForUpdate(targetCompanyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", targetCompanyId));
 
         // Chỉ OWNER hoặc ADMIN mới có quyền tải lên tài liệu vào cơ sở tri thức
-        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền tải lên tài liệu");
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền tải lên tài liệu");
 
         // Enforce Plan Limits: storageLimit (MB)
         planLimitEnforcementService.validateCanUploadDocument(targetCompanyId, file != null ? file.getSize() : 0L);
@@ -121,7 +126,7 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<DocumentResponse> getDocumentsByKnowledgeBase(String currentUserEmail, Long companyId,
-                                                                      Long knowledgeBaseId, String search, Pageable pageable) {
+            Long knowledgeBaseId, String search, Pageable pageable) {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = resolveTargetCompanyId(companyId);
         validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
@@ -137,7 +142,8 @@ public class DocumentServiceImpl implements DocumentService {
 
         Page<Document> page;
         if (search != null && !search.isBlank()) {
-            page = documentRepository.findByKnowledgeBaseIdAndFileNameContainingIgnoreCase(knowledgeBaseId, search.trim(), safePageable);
+            page = documentRepository.findByKnowledgeBaseIdAndFileNameContainingIgnoreCase(knowledgeBaseId,
+                    search.trim(), safePageable);
         } else {
             page = documentRepository.findByKnowledgeBaseId(knowledgeBaseId, safePageable);
         }
@@ -154,8 +160,7 @@ public class DocumentServiceImpl implements DocumentService {
                 page.getNumber(),
                 page.getSize(),
                 page.getTotalElements(),
-                page.getTotalPages()
-        );
+                page.getTotalPages());
     }
 
     @Override
@@ -177,7 +182,8 @@ public class DocumentServiceImpl implements DocumentService {
     public DocumentResponse processDocument(String currentUserEmail, Long companyId, Long id) {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền xử lý tài liệu");
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền xử lý tài liệu");
 
         Document document = documentRepository.findByIdAndCompanyId(id, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document", "id", id));
@@ -190,7 +196,8 @@ public class DocumentServiceImpl implements DocumentService {
 
         try {
             Resource resource = fileStorageService.loadFileAsResource(document.getFileUrl(), subDirectory);
-            String extractedText = documentParserManager.parseDocument(resource.getInputStream(), document.getFileType());
+            String extractedText = documentParserManager.parseDocument(resource.getInputStream(),
+                    document.getFileType());
 
             if (extractedText == null || extractedText.isBlank()) {
                 document.setStatus(DocumentStatus.FAILED);
@@ -232,7 +239,7 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     @Transactional(readOnly = true)
     public List<DocumentChunkSearchResult> searchSimilarChunks(String currentUserEmail, Long companyId,
-                                                                Long knowledgeBaseId, String query, int topK, double minScore) {
+            Long knowledgeBaseId, String query, int topK, double minScore) {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = resolveTargetCompanyId(companyId);
         validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
@@ -243,7 +250,7 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     @Transactional
     public List<DocumentChunkSearchResult> retrieveSimilarChunksByCompany(Long companyId, Long knowledgeBaseId,
-                                                                          String query, int topK, double minScore) {
+            String query, int topK, double minScore) {
         if (companyId == null || query == null || query.isBlank()) {
             return Collections.emptyList();
         }
@@ -268,7 +275,8 @@ public class DocumentServiceImpl implements DocumentService {
             return Collections.emptyList();
         }
 
-        // Tự động cập nhật lại vector cho các chunk cũ nếu chưa có embedding hoặc lệch số chiều vector
+        // Tự động cập nhật lại vector cho các chunk cũ nếu chưa có embedding hoặc lệch
+        // số chiều vector
         List<DocumentChunk> chunksNeedingEmbedding = new ArrayList<>();
         for (DocumentChunk chunk : chunks) {
             if (chunk.getEmbedding() == null || chunk.getEmbedding().isBlank()) {
@@ -282,7 +290,8 @@ public class DocumentServiceImpl implements DocumentService {
         }
         if (!chunksNeedingEmbedding.isEmpty()) {
             try {
-                log.info("[Semantic Search] Tự động đồng bộ lại vector embedding ({} chiều) cho {} phân đoạn tài liệu của công ty #{}",
+                log.info(
+                        "[Semantic Search] Tự động đồng bộ lại vector embedding ({} chiều) cho {} phân đoạn tài liệu của công ty #{}",
                         queryVector.size(), chunksNeedingEmbedding.size(), companyId);
                 List<String> textsToEmbed = chunksNeedingEmbedding.stream()
                         .map(DocumentChunk::getContent)
@@ -317,8 +326,7 @@ public class DocumentServiceImpl implements DocumentService {
                         docName,
                         chunk.getChunkIndex(),
                         chunk.getContent(),
-                        score
-                ));
+                        score));
             }
         }
 
@@ -341,13 +349,16 @@ public class DocumentServiceImpl implements DocumentService {
 
         String fileType = document.getFileType() != null ? document.getFileType().toLowerCase().trim() : "";
         boolean isPdf = fileType.equals("pdf");
-        boolean isText = fileType.equals("txt") || fileType.equals("md") || fileType.equals("csv") || fileType.equals("json");
-        boolean isOffice = fileType.equals("doc") || fileType.equals("docx") || fileType.equals("xls") || fileType.equals("xlsx");
+        boolean isText = fileType.equals("txt") || fileType.equals("md") || fileType.equals("csv")
+                || fileType.equals("json");
+        boolean isOffice = fileType.equals("doc") || fileType.equals("docx") || fileType.equals("xls")
+                || fileType.equals("xlsx");
 
         String textContent = null;
         boolean truncated = false;
 
-        // Nếu tài liệu đã được bóc tách READY thành chunks, tải trực tiếp text từ chunks
+        // Nếu tài liệu đã được bóc tách READY thành chunks, tải trực tiếp text từ
+        // chunks
         if (document.getStatus() == DocumentStatus.READY && chunkCount > 0) {
             List<DocumentChunk> chunks = documentChunkRepository.findByDocumentIdOrderByChunkIndexAsc(document.getId());
             if (!chunks.isEmpty()) {
@@ -358,7 +369,8 @@ public class DocumentServiceImpl implements DocumentService {
                         truncated = true;
                         break;
                     }
-                    if (sb.length() > 0) sb.append("\n\n---\n\n");
+                    if (sb.length() > 0)
+                        sb.append("\n\n---\n\n");
                     sb.append(chunk.getContent());
                     totalLen = sb.length();
                 }
@@ -390,8 +402,7 @@ public class DocumentServiceImpl implements DocumentService {
                 isText,
                 isPdf,
                 isOffice,
-                truncated
-        );
+                truncated);
     }
 
     @Override
@@ -415,7 +426,8 @@ public class DocumentServiceImpl implements DocumentService {
     public void deleteDocument(String currentUserEmail, Long companyId, Long id) {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền xóa tài liệu");
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền xóa tài liệu");
 
         Document document = documentRepository.findByIdAndCompanyId(id, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document", "id", id));
@@ -441,7 +453,8 @@ public class DocumentServiceImpl implements DocumentService {
 
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền xóa tài liệu");
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền xóa tài liệu");
 
         for (Long docId : documentIds) {
             documentRepository.findByIdAndCompanyId(docId, targetCompanyId).ifPresent(doc -> {
@@ -457,11 +470,6 @@ public class DocumentServiceImpl implements DocumentService {
     private User getUserByEmail(String email) {
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
-    }
-
-    private Company getCompanyByIdOrThrow(Long companyId) {
-        return companyRepository.findById(companyId)
-                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
     }
 
     private Long resolveTargetCompanyId(Long companyId) {
@@ -494,4 +502,3 @@ public class DocumentServiceImpl implements DocumentService {
         }
     }
 }
-

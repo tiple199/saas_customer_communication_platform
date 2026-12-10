@@ -13,6 +13,7 @@ import vn.lnt.saas_customer_communication_platform.dto.PageResponse;
 import vn.lnt.saas_customer_communication_platform.exception.InvalidOperationException;
 import vn.lnt.saas_customer_communication_platform.exception.ResourceNotFoundException;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.Company;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyRepository;
@@ -674,8 +675,8 @@ public class PaymentServiceImpl implements PaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
     }
 
-    private boolean isSuperAdminRole(String role) {
-        return "ROLE_SUPER_ADMIN".equalsIgnoreCase(role) || "SUPER_ADMIN".equalsIgnoreCase(role);
+    private boolean isSuperAdminRole(UserRole role) {
+        return role == UserRole.ROLE_SUPER_ADMIN;
     }
 
     private String extractJsonStringField(String json, String fieldName) {

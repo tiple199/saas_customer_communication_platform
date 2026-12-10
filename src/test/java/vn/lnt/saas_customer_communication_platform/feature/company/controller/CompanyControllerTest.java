@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 
 import static org.hamcrest.Matchers.hasSize;
@@ -40,11 +41,11 @@ class CompanyControllerTest {
                 .build();
 
         if (!userRepository.existsByEmail("testuser@example.com")) {
-            User user = new User("testuser@example.com", "password123", "Test User", "ROLE_USER");
+            User user = new User("testuser@example.com", "password123", "Test User", UserRole.ROLE_USER);
             userRepository.save(user);
         }
         if (!userRepository.existsByEmail("memberuser@example.com")) {
-            User memberUser = new User("memberuser@example.com", "password123", "Member User", "ROLE_USER");
+            User memberUser = new User("memberuser@example.com", "password123", "Member User", UserRole.ROLE_USER);
             userRepository.save(memberUser);
         }
     }
@@ -78,14 +79,14 @@ class CompanyControllerTest {
                 .andExpect(jsonPath("$.data[0].name").value("ACME Corp"))
                 .andExpect(jsonPath("$.data[0].userRole").value("OWNER"));
 
-        // Test get company by ID
-        mockMvc.perform(get("/api/v1/companies/" + compIdObj)
+        // Test get current company
+        mockMvc.perform(get("/api/v1/companies/current")
                         .with(jwt().jwt(builder -> builder.subject("testuser@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200))
                 .andExpect(jsonPath("$.data.name").value("ACME Corp"));
 
-        // Test update company
+        // Test update current company
         String updateCompanyJson = """
                 {
                     "name": "ACME Corp Updated",
@@ -93,7 +94,7 @@ class CompanyControllerTest {
                 }
                 """;
 
-        mockMvc.perform(put("/api/v1/companies/" + compIdObj)
+        mockMvc.perform(put("/api/v1/companies/current")
                         .with(jwt().jwt(builder -> builder.subject("testuser@example.com")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateCompanyJson))
@@ -118,7 +119,7 @@ class CompanyControllerTest {
                 }
                 """;
 
-        mockMvc.perform(post("/api/v1/companies/" + compIdObj + "/members")
+        mockMvc.perform(post("/api/v1/companies/current/members")
                         .with(jwt().jwt(builder -> builder.subject("testuser@example.com")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(addMemberJson))
@@ -127,8 +128,8 @@ class CompanyControllerTest {
                 .andExpect(jsonPath("$.data.email").value("memberuser@example.com"))
                 .andExpect(jsonPath("$.data.role").value("ADMIN"));
 
-        // Test get company members by ID
-        mockMvc.perform(get("/api/v1/companies/" + compIdObj + "/members")
+        // Test get company members
+        mockMvc.perform(get("/api/v1/companies/current/members")
                         .with(jwt().jwt(builder -> builder.subject("testuser@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200))
@@ -142,7 +143,7 @@ class CompanyControllerTest {
                     "status": "INACTIVE"
                 }
                 """;
-        mockMvc.perform(patch("/api/v1/companies/" + compIdObj + "/members/" + testUser.getId() + "/status")
+        mockMvc.perform(patch("/api/v1/companies/current/members/" + testUser.getId() + "/status")
                         .with(jwt().jwt(builder -> builder.subject("memberuser@example.com")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(deactivateJson))
@@ -150,7 +151,7 @@ class CompanyControllerTest {
                 .andExpect(jsonPath("$.message").value("Bạn chỉ được phép cập nhật trạng thái thành viên có cấp bậc thấp hơn mình"));
 
         // OWNER updates ADMIN status to INACTIVE -> Should succeed
-        mockMvc.perform(patch("/api/v1/companies/" + compIdObj + "/members/" + memberUser.getId() + "/status")
+        mockMvc.perform(patch("/api/v1/companies/current/members/" + memberUser.getId() + "/status")
                         .with(jwt().jwt(builder -> builder.subject("testuser@example.com")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(deactivateJson))
@@ -164,7 +165,7 @@ class CompanyControllerTest {
                     "status": "ACTIVE"
                 }
                 """;
-        mockMvc.perform(patch("/api/v1/companies/" + compIdObj + "/members/" + memberUser.getId() + "/status")
+        mockMvc.perform(patch("/api/v1/companies/current/members/" + memberUser.getId() + "/status")
                         .with(jwt().jwt(builder -> builder.subject("testuser@example.com")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(activateJson))
@@ -173,26 +174,26 @@ class CompanyControllerTest {
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"));
 
         // ADMIN tries to kick OWNER (higher priority) -> Should fail
-        mockMvc.perform(delete("/api/v1/companies/" + compIdObj + "/members/" + testUser.getId())
+        mockMvc.perform(delete("/api/v1/companies/current/members/" + testUser.getId())
                         .with(jwt().jwt(builder -> builder.subject("memberuser@example.com"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Bạn chỉ được phép xóa thành viên có cấp bậc thấp hơn mình"));
 
         // ADMIN tries to kick self (equal priority) -> Should fail
-        mockMvc.perform(delete("/api/v1/companies/" + compIdObj + "/members/" + memberUser.getId())
+        mockMvc.perform(delete("/api/v1/companies/current/members/" + memberUser.getId())
                         .with(jwt().jwt(builder -> builder.subject("memberuser@example.com"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Bạn chỉ được phép xóa thành viên có cấp bậc thấp hơn mình"));
 
         // OWNER kicks ADMIN (lower priority) -> Should succeed
-        mockMvc.perform(delete("/api/v1/companies/" + compIdObj + "/members/" + memberUser.getId())
+        mockMvc.perform(delete("/api/v1/companies/current/members/" + memberUser.getId())
                         .with(jwt().jwt(builder -> builder.subject("testuser@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200))
                 .andExpect(jsonPath("$.message").value("Xóa thành viên khỏi công ty thành công"));
 
         // Verify member count back to 1
-        mockMvc.perform(get("/api/v1/companies/" + compIdObj + "/members")
+        mockMvc.perform(get("/api/v1/companies/current/members")
                         .with(jwt().jwt(builder -> builder.subject("testuser@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200))
@@ -202,11 +203,11 @@ class CompanyControllerTest {
     @Test
     void crossCompanyAccessDenied() throws Exception {
         if (!userRepository.existsByEmail("companyowner@example.com")) {
-            User companyOwner = new User("companyowner@example.com", "password123", "Owner User", "ROLE_USER");
+            User companyOwner = new User("companyowner@example.com", "password123", "Owner User", UserRole.ROLE_USER);
             userRepository.save(companyOwner);
         }
         if (!userRepository.existsByEmail("otheruser@example.com")) {
-            User otherUser = new User("otheruser@example.com", "password123", "Other User", "ROLE_USER");
+            User otherUser = new User("otheruser@example.com", "password123", "Other User", UserRole.ROLE_USER);
             userRepository.save(otherUser);
         }
 
@@ -226,23 +227,23 @@ class CompanyControllerTest {
 
         Object compIdObj = com.jayway.jsonpath.JsonPath.read(resStr, "$.data.id");
 
-        // Non-member tries to get Company details -> Should fail
-        mockMvc.perform(get("/api/v1/companies/" + compIdObj)
+        // Non-member (without active company) tries to get Company details -> Should fail
+        mockMvc.perform(get("/api/v1/companies/current")
                         .with(jwt().jwt(builder -> builder.subject("otheruser@example.com"))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Bạn không có quyền truy cập công ty này"));
+                .andExpect(jsonPath("$.message").value("Bạn chưa chọn công ty hoạt động"));
 
-        // Non-member tries to get Company members -> Should fail
-        mockMvc.perform(get("/api/v1/companies/" + compIdObj + "/members")
+        // Non-member (without active company) tries to get Company members -> Should fail
+        mockMvc.perform(get("/api/v1/companies/current/members")
                         .with(jwt().jwt(builder -> builder.subject("otheruser@example.com"))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Bạn không có quyền xem danh sách thành viên của công ty này"));
+                .andExpect(jsonPath("$.message").value("Bạn chưa chọn công ty hoạt động"));
     }
 
     @Test
     void createMemberAccountSuccess() throws Exception {
         if (!userRepository.existsByEmail("accowner@example.com")) {
-            User accOwner = new User("accowner@example.com", "password123", "Account Owner", "ROLE_USER");
+            User accOwner = new User("accowner@example.com", "password123", "Account Owner", UserRole.ROLE_USER);
             userRepository.save(accOwner);
         }
 
@@ -272,7 +273,7 @@ class CompanyControllerTest {
                 }
                 """;
 
-        mockMvc.perform(post("/api/v1/companies/" + compIdObj + "/members/create-account")
+        mockMvc.perform(post("/api/v1/companies/current/members/create-account")
                         .with(jwt().jwt(builder -> builder.subject("accowner@example.com")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createAccountJson))

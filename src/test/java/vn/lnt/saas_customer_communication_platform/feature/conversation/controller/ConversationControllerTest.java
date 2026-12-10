@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.channel.entity.Channel;
 import vn.lnt.saas_customer_communication_platform.feature.channel.entity.ChannelStatus;
@@ -89,11 +90,11 @@ class ConversationControllerTest {
                 .build();
 
         if (!userRepository.existsByEmail("convowner@example.com")) {
-            User user = new User("convowner@example.com", "password123", "Conversation Owner", "ROLE_USER");
+            User user = new User("convowner@example.com", "password123", "Conversation Owner", UserRole.ROLE_USER);
             userRepository.save(user);
         }
         if (!userRepository.existsByEmail("convstranger@example.com")) {
-            User stranger = new User("convstranger@example.com", "password123", "Stranger User", "ROLE_USER");
+            User stranger = new User("convstranger@example.com", "password123", "Stranger User", UserRole.ROLE_USER);
             userRepository.save(stranger);
         }
 

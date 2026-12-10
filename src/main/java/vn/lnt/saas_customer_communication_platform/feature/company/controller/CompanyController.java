@@ -59,22 +59,20 @@ public class CompanyController {
         return ResponseEntity.ok(ApiResponse.success("Đã từ chối lời mời tham gia công ty", null));
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<CompanyResponse>> getCompanyById(
-            @AuthenticationPrincipal Jwt jwt,
-            @PathVariable Long id) {
+    @GetMapping("/current")
+    public ResponseEntity<ApiResponse<CompanyResponse>> getCurrentCompany(
+            @AuthenticationPrincipal Jwt jwt) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        CompanyResponse response = companyService.getCompanyById(currentUserEmail, id);
+        CompanyResponse response = companyService.getCurrentCompany(currentUserEmail);
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin công ty thành công", response));
     }
 
-    @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<CompanyResponse>> updateCompany(
+    @PutMapping("/current")
+    public ResponseEntity<ApiResponse<CompanyResponse>> updateCurrentCompany(
             @AuthenticationPrincipal Jwt jwt,
-            @PathVariable Long id,
             @Valid @RequestBody UpdateCompanyRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        CompanyResponse response = companyService.updateCompany(currentUserEmail, id, request);
+        CompanyResponse response = companyService.updateCurrentCompany(currentUserEmail, request);
         return ResponseEntity.ok(ApiResponse.success("Cập nhật thông tin công ty thành công", response));
     }
 
@@ -87,54 +85,49 @@ public class CompanyController {
         return ResponseEntity.ok(ApiResponse.success("Chuyển công ty thành công", response));
     }
 
-    @GetMapping("/{id}/members")
+    @GetMapping("/current/members")
     public ResponseEntity<ApiResponse<List<CompanyMemberResponse>>> getCompanyMembers(
-            @AuthenticationPrincipal Jwt jwt,
-            @PathVariable Long id) {
+            @AuthenticationPrincipal Jwt jwt) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        List<CompanyMemberResponse> response = companyService.getCompanyMembers(currentUserEmail, id);
+        List<CompanyMemberResponse> response = companyService.getCompanyMembers(currentUserEmail);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách thành viên công ty thành công", response));
     }
 
-    @PostMapping("/{id}/members")
+    @PostMapping("/current/members")
     public ResponseEntity<ApiResponse<CompanyMemberResponse>> addMember(
             @AuthenticationPrincipal Jwt jwt,
-            @PathVariable Long id,
             @Valid @RequestBody AddMemberRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        CompanyMemberResponse response = companyService.addMember(currentUserEmail, id, request);
+        CompanyMemberResponse response = companyService.addMember(currentUserEmail, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Thêm thành viên thành công", response));
     }
 
-    @DeleteMapping("/{id}/members/{memberUserId}")
+    @DeleteMapping("/current/members/{memberUserId}")
     public ResponseEntity<ApiResponse<Void>> removeMember(
             @AuthenticationPrincipal Jwt jwt,
-            @PathVariable Long id,
             @PathVariable Long memberUserId) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        companyService.removeMember(currentUserEmail, id, memberUserId);
+        companyService.removeMember(currentUserEmail, memberUserId);
         return ResponseEntity.ok(ApiResponse.success("Xóa thành viên khỏi công ty thành công", null));
     }
 
-    @PatchMapping("/{id}/members/{memberUserId}/status")
+    @PatchMapping("/current/members/{memberUserId}/status")
     public ResponseEntity<ApiResponse<CompanyMemberResponse>> updateMemberStatus(
             @AuthenticationPrincipal Jwt jwt,
-            @PathVariable Long id,
             @PathVariable Long memberUserId,
             @Valid @RequestBody UpdateMemberStatusRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        CompanyMemberResponse response = companyService.updateMemberStatus(currentUserEmail, id, memberUserId, request);
+        CompanyMemberResponse response = companyService.updateMemberStatus(currentUserEmail, memberUserId, request);
         return ResponseEntity.ok(ApiResponse.success("Cập nhật trạng thái thành viên thành công", response));
     }
 
-    @PostMapping("/{id}/members/create-account")
+    @PostMapping("/current/members/create-account")
     public ResponseEntity<ApiResponse<CompanyMemberResponse>> createMemberAccount(
             @AuthenticationPrincipal Jwt jwt,
-            @PathVariable Long id,
             @Valid @RequestBody CreateMemberAccountRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        CompanyMemberResponse response = companyService.createMemberAccount(currentUserEmail, id, request);
+        CompanyMemberResponse response = companyService.createMemberAccount(currentUserEmail, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Tạo tài khoản và thêm thành viên thành công", response));
     }

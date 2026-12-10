@@ -17,7 +17,9 @@ public class Company {
     @Column(name = "logo_url")
     private String logoUrl;
 
-    private String status;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", length = 20)
+    private CompanyStatus status = CompanyStatus.ACTIVE;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -27,6 +29,9 @@ public class Company {
 
     @PrePersist
     protected void onCreate() {
+        if (this.status == null) {
+            this.status = CompanyStatus.ACTIVE;
+        }
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
@@ -39,10 +44,10 @@ public class Company {
     public Company() {
     }
 
-    public Company(String name, String logoUrl, String status) {
+    public Company(String name, String logoUrl, CompanyStatus status) {
         this.name = name;
         this.logoUrl = logoUrl;
-        this.status = status;
+        this.status = status != null ? status : CompanyStatus.ACTIVE;
     }
 
     public Long getId() {
@@ -69,11 +74,11 @@ public class Company {
         this.logoUrl = logoUrl;
     }
 
-    public String getStatus() {
+    public CompanyStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(CompanyStatus status) {
         this.status = status;
     }
 

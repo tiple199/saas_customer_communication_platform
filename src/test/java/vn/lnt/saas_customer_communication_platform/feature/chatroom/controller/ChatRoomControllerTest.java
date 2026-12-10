@@ -10,8 +10,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
+import vn.lnt.saas_customer_communication_platform.config.tenant.TenantContext;
+import vn.lnt.saas_customer_communication_platform.feature.company.dto.AddMemberRequest;
 import vn.lnt.saas_customer_communication_platform.feature.company.dto.CreateCompanyRequest;
+import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole;
 import vn.lnt.saas_customer_communication_platform.feature.company.service.CompanyService;
 
 import static org.hamcrest.Matchers.hasSize;
@@ -43,12 +47,21 @@ class ChatRoomControllerTest {
                 .build();
 
         if (!userRepository.existsByEmail("chatowner@example.com")) {
-            User user = new User("chatowner@example.com", "password123", "Chat Owner", "ROLE_USER");
+            User user = new User("chatowner@example.com", "password123", "Chat Owner", UserRole.ROLE_USER);
             userRepository.save(user);
         }
         if (!userRepository.existsByEmail("chatmember@example.com")) {
-            User member = new User("chatmember@example.com", "password123", "Chat Member", "ROLE_USER");
+            User member = new User("chatmember@example.com", "password123", "Chat Member", UserRole.ROLE_USER);
             userRepository.save(member);
+        }
+    }
+
+    private void addMemberToCompany(String ownerEmail, Long companyId, String memberEmail, CompanyMemberRole role) {
+        TenantContext.setTenantId(companyId);
+        try {
+            companyService.addMember(ownerEmail, new AddMemberRequest(memberEmail, role));
+        } finally {
+            TenantContext.clear();
         }
     }
 
@@ -58,8 +71,7 @@ class ChatRoomControllerTest {
         vn.lnt.saas_customer_communication_platform.feature.company.dto.CompanyResponse comp = companyService.createCompany("chatowner@example.com", new CreateCompanyRequest("Chat Corp"));
 
         // Add chatmember to Chat Corp
-        companyService.addMember("chatowner@example.com", comp.getId(),
-                new vn.lnt.saas_customer_communication_platform.feature.company.dto.AddMemberRequest("chatmember@example.com", vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole.STAFF));
+        addMemberToCompany("chatowner@example.com", comp.getId(), "chatmember@example.com", CompanyMemberRole.STAFF);
 
         companyService.switchCompany("chatowner@example.com", comp.getId());
 
@@ -117,7 +129,7 @@ class ChatRoomControllerTest {
     void addAndRemoveGroupMembersTest() throws Exception {
         // Setup 3rd user
         if (!userRepository.existsByEmail("chatmember2@example.com")) {
-            userRepository.save(new User("chatmember2@example.com", "password123", "Chat Member 2", "ROLE_USER"));
+            userRepository.save(new User("chatmember2@example.com", "password123", "Chat Member 2", UserRole.ROLE_USER));
         }
         User member2 = userRepository.findByEmail("chatmember2@example.com").orElseThrow();
         User member1 = userRepository.findByEmail("chatmember@example.com").orElseThrow();
@@ -125,10 +137,8 @@ class ChatRoomControllerTest {
         vn.lnt.saas_customer_communication_platform.feature.company.dto.CompanyResponse comp =
                 companyService.createCompany("chatowner@example.com", new CreateCompanyRequest("Group Test Corp"));
 
-        companyService.addMember("chatowner@example.com", comp.getId(),
-                new vn.lnt.saas_customer_communication_platform.feature.company.dto.AddMemberRequest("chatmember@example.com", vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole.STAFF));
-        companyService.addMember("chatowner@example.com", comp.getId(),
-                new vn.lnt.saas_customer_communication_platform.feature.company.dto.AddMemberRequest("chatmember2@example.com", vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole.STAFF));
+        addMemberToCompany("chatowner@example.com", comp.getId(), "chatmember@example.com", CompanyMemberRole.STAFF);
+        addMemberToCompany("chatowner@example.com", comp.getId(), "chatmember2@example.com", CompanyMemberRole.STAFF);
 
         companyService.switchCompany("chatowner@example.com", comp.getId());
         companyService.switchCompany("chatmember@example.com", comp.getId());
@@ -222,8 +232,7 @@ class ChatRoomControllerTest {
         vn.lnt.saas_customer_communication_platform.feature.company.dto.CompanyResponse comp =
                 companyService.createCompany("chatowner@example.com", new CreateCompanyRequest("Message Corp"));
 
-        companyService.addMember("chatowner@example.com", comp.getId(),
-                new vn.lnt.saas_customer_communication_platform.feature.company.dto.AddMemberRequest("chatmember@example.com", vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole.STAFF));
+        addMemberToCompany("chatowner@example.com", comp.getId(), "chatmember@example.com", CompanyMemberRole.STAFF);
 
         companyService.switchCompany("chatowner@example.com", comp.getId());
         companyService.switchCompany("chatmember@example.com", comp.getId());
@@ -312,8 +321,7 @@ class ChatRoomControllerTest {
         vn.lnt.saas_customer_communication_platform.feature.company.dto.CompanyResponse comp =
                 companyService.createCompany("chatowner@example.com", new CreateCompanyRequest("Read Corp"));
 
-        companyService.addMember("chatowner@example.com", comp.getId(),
-                new vn.lnt.saas_customer_communication_platform.feature.company.dto.AddMemberRequest("chatmember@example.com", vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole.STAFF));
+        addMemberToCompany("chatowner@example.com", comp.getId(), "chatmember@example.com", CompanyMemberRole.STAFF);
 
         companyService.switchCompany("chatowner@example.com", comp.getId());
         companyService.switchCompany("chatmember@example.com", comp.getId());

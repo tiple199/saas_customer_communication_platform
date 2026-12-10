@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.channel.entity.Channel;
 import vn.lnt.saas_customer_communication_platform.feature.channel.entity.ChannelStatus;
@@ -78,7 +79,7 @@ class PublicWidgetControllerTest {
                 .build();
 
         if (!userRepository.existsByEmail("widgetowner@example.com")) {
-            User user = new User("widgetowner@example.com", "password123", "Widget Owner", "ROLE_USER");
+            User user = new User("widgetowner@example.com", "password123", "Widget Owner", UserRole.ROLE_USER);
             userRepository.save(user);
         }
 

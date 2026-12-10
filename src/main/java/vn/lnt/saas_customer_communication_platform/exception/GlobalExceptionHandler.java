@@ -19,6 +19,7 @@ import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 
 import vn.lnt.saas_customer_communication_platform.dto.ApiResponse;
 
@@ -41,6 +42,13 @@ public class GlobalExceptionHandler {
                 log.warn("BadCredentialsException: {}", ex.getMessage());
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                                 .body(ApiResponse.unauthorized("Email hoặc mật khẩu không đúng"));
+        }
+
+        @ExceptionHandler(DisabledException.class)
+        public ResponseEntity<ApiResponse<Void>> handleDisabled(DisabledException ex) {
+                log.warn("DisabledException: {}", ex.getMessage());
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                                .body(ApiResponse.ofError(403, "Tài khoản của bạn đã bị tạm khóa bởi quản trị viên hệ thống", "Forbidden"));
         }
 
         @ExceptionHandler(FileUploadException.class)

@@ -16,21 +16,21 @@ public interface CompanyService {
 
     List<CompanyResponse> getMyCompanies(String currentUserEmail);
 
-    CompanyResponse getCompanyById(String currentUserEmail, Long companyId);
+    CompanyResponse getCurrentCompany(String currentUserEmail);
 
-    CompanyResponse updateCompany(String currentUserEmail, Long companyId, UpdateCompanyRequest request);
+    CompanyResponse updateCurrentCompany(String currentUserEmail, UpdateCompanyRequest request);
 
     CompanyResponse switchCompany(String currentUserEmail, Long companyId);
 
-    List<CompanyMemberResponse> getCompanyMembers(String currentUserEmail, Long companyId);
+    List<CompanyMemberResponse> getCompanyMembers(String currentUserEmail);
 
-    CompanyMemberResponse addMember(String currentUserEmail, Long companyId, AddMemberRequest request);
+    CompanyMemberResponse addMember(String currentUserEmail, AddMemberRequest request);
 
-    void removeMember(String currentUserEmail, Long companyId, Long memberUserId);
+    void removeMember(String currentUserEmail, Long memberUserId);
 
-    CompanyMemberResponse updateMemberStatus(String currentUserEmail, Long companyId, Long memberUserId, UpdateMemberStatusRequest request);
+    CompanyMemberResponse updateMemberStatus(String currentUserEmail, Long memberUserId, UpdateMemberStatusRequest request);
 
-    CompanyMemberResponse createMemberAccount(String currentUserEmail, Long companyId, CreateMemberAccountRequest request);
+    CompanyMemberResponse createMemberAccount(String currentUserEmail, CreateMemberAccountRequest request);
 
     CompanyResponse acceptInvitationByToken(String token);
 

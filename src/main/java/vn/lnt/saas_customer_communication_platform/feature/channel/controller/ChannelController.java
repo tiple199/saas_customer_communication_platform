@@ -32,72 +32,65 @@ public class ChannelController {
     @PostMapping
     public ResponseEntity<ApiResponse<ChannelResponse>> createChannel(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @Valid @RequestBody CreateChannelRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        ChannelResponse response = channelService.createChannel(currentUserEmail, companyId, request);
+        ChannelResponse response = channelService.createChannel(currentUserEmail, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Tạo kênh kết nối thành công", response));
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<ChannelResponse>>> getChannels(
-            @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId) {
+            @AuthenticationPrincipal Jwt jwt) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        List<ChannelResponse> response = channelService.getChannels(currentUserEmail, companyId);
+        List<ChannelResponse> response = channelService.getChannels(currentUserEmail);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách kênh kết nối thành công", response));
     }
 
     @GetMapping("/paged")
     public ResponseEntity<ApiResponse<PageResponse<ChannelResponse>>> getChannelsPaged(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        PageResponse<ChannelResponse> response = channelService.getChannelsPaged(currentUserEmail, companyId, pageable);
+        PageResponse<ChannelResponse> response = channelService.getChannelsPaged(currentUserEmail, pageable);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách kênh kết nối thành công", response));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<ChannelResponse>> getChannelById(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        ChannelResponse response = channelService.getChannelById(currentUserEmail, companyId, id);
+        ChannelResponse response = channelService.getChannelById(currentUserEmail, id);
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin kênh kết nối thành công", response));
     }
 
     @GetMapping("/key/{channelKey}")
     public ResponseEntity<ApiResponse<ChannelResponse>> getChannelByKey(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable String channelKey) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        ChannelResponse response = channelService.getChannelByKey(currentUserEmail, companyId, channelKey);
+        ChannelResponse response = channelService.getChannelByKey(currentUserEmail, channelKey);
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin kênh kết nối thành công", response));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<ChannelResponse>> updateChannel(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id,
             @Valid @RequestBody UpdateChannelRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        ChannelResponse response = channelService.updateChannel(currentUserEmail, companyId, id, request);
+        ChannelResponse response = channelService.updateChannel(currentUserEmail, id, request);
         return ResponseEntity.ok(ApiResponse.success("Cập nhật kênh kết nối thành công", response));
     }
 
     @PatchMapping("/{id}/ai")
     public ResponseEntity<ApiResponse<ChannelResponse>> updateChannelAi(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id,
             @Valid @RequestBody UpdateChannelAiRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        ChannelResponse response = channelService.updateChannelAi(currentUserEmail, companyId, id, request.getEnabled());
+        ChannelResponse response = channelService.updateChannelAi(currentUserEmail, id, request.getEnabled());
         String message = Boolean.TRUE.equals(request.getEnabled())
                 ? "Bật tính năng AI cho kênh kết nối thành công"
                 : "Tắt tính năng AI cho kênh kết nối thành công";
@@ -107,20 +100,18 @@ public class ChannelController {
     @PostMapping("/{id}/regenerate-key")
     public ResponseEntity<ApiResponse<ChannelResponse>> regenerateChannelKey(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        ChannelResponse response = channelService.regenerateChannelKey(currentUserEmail, companyId, id);
+        ChannelResponse response = channelService.regenerateChannelKey(currentUserEmail, id);
         return ResponseEntity.ok(ApiResponse.success("Tạo lại khóa kênh kết nối thành công", response));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteChannel(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        channelService.deleteChannel(currentUserEmail, companyId, id);
+        channelService.deleteChannel(currentUserEmail, id);
         return ResponseEntity.ok(ApiResponse.success("Xóa kênh kết nối thành công", null));
     }
 }

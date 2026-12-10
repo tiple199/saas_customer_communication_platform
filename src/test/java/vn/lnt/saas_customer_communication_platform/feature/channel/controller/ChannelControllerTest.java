@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.dto.CompanyResponse;
 import vn.lnt.saas_customer_communication_platform.feature.company.dto.CreateCompanyRequest;
@@ -46,11 +47,11 @@ class ChannelControllerTest {
                 .build();
 
         if (!userRepository.existsByEmail("channelowner@example.com")) {
-            User user = new User("channelowner@example.com", "password123", "Channel Owner", "ROLE_USER");
+            User user = new User("channelowner@example.com", "password123", "Channel Owner", UserRole.ROLE_USER);
             userRepository.save(user);
         }
         if (!userRepository.existsByEmail("channelmember@example.com")) {
-            User member = new User("channelmember@example.com", "password123", "Channel Member", "ROLE_USER");
+            User member = new User("channelmember@example.com", "password123", "Channel Member", UserRole.ROLE_USER);
             userRepository.save(member);
         }
 
@@ -74,7 +75,6 @@ class ChannelControllerTest {
 
         String responseContent = mockMvc.perform(post("/api/v1/channels")
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createJson))
                 .andExpect(status().isCreated())
@@ -96,8 +96,7 @@ class ChannelControllerTest {
 
         // 2. Get Channel By Id
         mockMvc.perform(get("/api/v1/channels/" + channelId)
-                        .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("channelowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200))
                 .andExpect(jsonPath("$.data.name").value("Livechat Widget"))
@@ -106,8 +105,7 @@ class ChannelControllerTest {
 
         // 2b. Get Channel By Key
         mockMvc.perform(get("/api/v1/channels/key/" + channelKey)
-                        .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("channelowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200))
                 .andExpect(jsonPath("$.data.id").value(channelId))
@@ -115,8 +113,7 @@ class ChannelControllerTest {
 
         // 2c. Regenerate Channel Key
         mockMvc.perform(post("/api/v1/channels/" + channelId + "/regenerate-key")
-                        .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("channelowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200))
                 .andExpect(jsonPath("$.data.channelKey").isNotEmpty())
@@ -124,8 +121,7 @@ class ChannelControllerTest {
 
         // 3. Get Channels list
         mockMvc.perform(get("/api/v1/channels")
-                        .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("channelowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200))
                 .andExpect(jsonPath("$.data", hasSize(greaterThanOrEqualTo(1))));
@@ -133,7 +129,6 @@ class ChannelControllerTest {
         // 3b. Get Channels paged
         mockMvc.perform(get("/api/v1/channels/paged")
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .param("page", "0")
                         .param("size", "10")
                         .param("sort", "name,asc"))
@@ -156,7 +151,6 @@ class ChannelControllerTest {
 
         mockMvc.perform(put("/api/v1/channels/" + channelId)
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateJson))
                 .andExpect(status().isOk())
@@ -168,15 +162,13 @@ class ChannelControllerTest {
 
         // 5. Delete Channel
         mockMvc.perform(delete("/api/v1/channels/" + channelId)
-                        .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("channelowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200));
 
         // 6. Verify Deleted (should return 404)
         mockMvc.perform(get("/api/v1/channels/" + channelId)
-                        .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("channelowner@example.com"))))
                 .andExpect(status().isNotFound());
     }
 
@@ -195,7 +187,6 @@ class ChannelControllerTest {
 
         mockMvc.perform(post("/api/v1/channels")
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createJson))
                 .andExpect(status().isCreated())
@@ -215,7 +206,6 @@ class ChannelControllerTest {
 
         mockMvc.perform(post("/api/v1/channels")
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createJson))
                 .andExpect(status().isBadRequest())
@@ -233,7 +223,6 @@ class ChannelControllerTest {
 
         mockMvc.perform(post("/api/v1/channels")
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidJson))
                 .andExpect(status().isBadRequest());
@@ -242,8 +231,7 @@ class ChannelControllerTest {
     @Test
     void nonMemberCannotAccessChannelTest() throws Exception {
         mockMvc.perform(get("/api/v1/channels")
-                        .with(jwt().jwt(j -> j.subject("channelmember@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("channelmember@example.com"))))
                 .andExpect(status().isBadRequest());
     }
 
@@ -261,7 +249,6 @@ class ChannelControllerTest {
 
         mockMvc.perform(post("/api/v1/channels")
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidJson))
                 .andExpect(status().isBadRequest())
@@ -281,7 +268,6 @@ class ChannelControllerTest {
 
         String responseContent = mockMvc.perform(post("/api/v1/channels")
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createJson))
                 .andExpect(status().isCreated())
@@ -295,7 +281,6 @@ class ChannelControllerTest {
         // 2. Bật AI cho channel
         mockMvc.perform(patch("/api/v1/channels/" + channelId + "/ai")
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -308,15 +293,13 @@ class ChannelControllerTest {
 
         // 3. Kiểm tra lại thông tin channel xem aiEnabled đã đổi thành true chưa
         mockMvc.perform(get("/api/v1/channels/" + channelId)
-                        .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("channelowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.aiEnabled").value(true));
 
         // 4. Tắt AI cho channel
         mockMvc.perform(patch("/api/v1/channels/" + channelId + "/ai")
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -329,8 +312,7 @@ class ChannelControllerTest {
 
         // 5. Kiểm tra lại sau khi tắt
         mockMvc.perform(get("/api/v1/channels/" + channelId)
-                        .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("channelowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.aiEnabled").value(false));
     }
@@ -339,7 +321,6 @@ class ChannelControllerTest {
     void toggleChannelAiFailsWithoutBodyTest() throws Exception {
         mockMvc.perform(patch("/api/v1/channels/1/ai")
                         .with(jwt().jwt(j -> j.subject("channelowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest());

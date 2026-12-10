@@ -1,8 +1,10 @@
 package vn.lnt.saas_customer_communication_platform.feature.company.security;
 
 import org.springframework.stereotype.Component;
+import vn.lnt.saas_customer_communication_platform.feature.company.entity.Company;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberStatus;
+import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyStatus;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyMemberRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyRepository;
 
@@ -13,18 +15,34 @@ public class CompanySecurityEvaluator {
     private final CompanyRepository companyRepository;
 
     public CompanySecurityEvaluator(CompanyMemberRepository companyMemberRepository,
-                                   CompanyRepository companyRepository) {
+            CompanyRepository companyRepository) {
         this.companyMemberRepository = companyMemberRepository;
         this.companyRepository = companyRepository;
     }
 
-    public boolean isCompanyActive(Long companyId) {
+    public CompanyStatus getCompanyStatus(Long companyId) {
         if (companyId == null) {
-            return false;
+            return null;
         }
         return companyRepository.findById(companyId)
-                .map(c -> !"SUSPENDED".equalsIgnoreCase(c.getStatus()) && !"INACTIVE".equalsIgnoreCase(c.getStatus()))
-                .orElse(false);
+                .map(Company::getStatus)
+                .orElse(null);
+    }
+
+    public boolean isCompanyActive(Long companyId) {
+        return getCompanyStatus(companyId) == CompanyStatus.ACTIVE;
+    }
+
+    public boolean isCompanySuspended(Long companyId) {
+        return getCompanyStatus(companyId) == CompanyStatus.SUSPENDED;
+    }
+
+    public boolean isActiveMember(Long userId, Long companyId) {
+        if (userId == null || companyId == null) {
+            return false;
+        }
+        return companyMemberRepository.existsByIdUserIdAndIdCompanyIdAndStatus(
+                userId, companyId, CompanyMemberStatus.ACTIVE);
     }
 
     public boolean isMember(Long userId, Long companyId) {
@@ -34,8 +52,7 @@ public class CompanySecurityEvaluator {
         if (!isCompanyActive(companyId)) {
             return false;
         }
-        return companyMemberRepository.existsByIdUserIdAndIdCompanyIdAndStatus(
-                userId, companyId, CompanyMemberStatus.ACTIVE);
+        return isActiveMember(userId, companyId);
     }
 
     public boolean isOwnerOrAdmin(Long userId, Long companyId) {

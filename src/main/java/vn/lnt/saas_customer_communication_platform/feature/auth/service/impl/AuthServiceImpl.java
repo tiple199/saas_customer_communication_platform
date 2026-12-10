@@ -3,7 +3,9 @@ package vn.lnt.saas_customer_communication_platform.feature.auth.service.impl;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtException;
@@ -17,10 +19,13 @@ import vn.lnt.saas_customer_communication_platform.exception.ResourceNotFoundExc
 import vn.lnt.saas_customer_communication_platform.feature.auth.dto.*;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.RefreshToken;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserStatus;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.RefreshTokenRepository;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.auth.service.AuthService;
 import vn.lnt.saas_customer_communication_platform.feature.auth.service.JwtTokenProvider;
+import vn.lnt.saas_customer_communication_platform.security.CustomUserDetails;
 import vn.lnt.saas_customer_communication_platform.feature.auth.util.CookieHelper;
 import vn.lnt.saas_customer_communication_platform.feature.auth.util.TokenHashUtils;
 
@@ -34,21 +39,25 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final CookieHelper cookieHelper;
+    private final AuthenticationManager authenticationManager;
 
     public AuthServiceImpl(UserRepository userRepository,
-                           RefreshTokenRepository refreshTokenRepository,
-                           PasswordEncoder passwordEncoder,
-                           JwtTokenProvider jwtTokenProvider,
-                           CookieHelper cookieHelper) {
+            RefreshTokenRepository refreshTokenRepository,
+            PasswordEncoder passwordEncoder,
+            JwtTokenProvider jwtTokenProvider,
+            CookieHelper cookieHelper,
+            AuthenticationManager authenticationManager) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.cookieHelper = cookieHelper;
+        this.authenticationManager = authenticationManager;
     }
 
     private String getClientIp(HttpServletRequest request) {
-        if (request == null) return null;
+        if (request == null)
+            return null;
         String xForwardedFor = request.getHeader("X-Forwarded-For");
         if (StringUtils.hasText(xForwardedFor)) {
             return xForwardedFor.split(",")[0].trim();
@@ -57,7 +66,8 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private String getDeviceInfo(HttpServletRequest request) {
-        if (request == null) return null;
+        if (request == null)
+            return null;
         return request.getHeader("User-Agent");
     }
 
@@ -76,8 +86,7 @@ public class AuthServiceImpl implements AuthService {
                 request.getEmail(),
                 passwordEncoder.encode(request.getPassword()),
                 request.getFullName(),
-                "ROLE_USER"
-        );
+                UserRole.ROLE_USER);
 
         User savedUser = userRepository.save(user);
         return UserResponse.fromEntity(savedUser);
@@ -86,12 +95,10 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthResponse login(LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse response) {
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new BadCredentialsException("Email hoặc mật khẩu không đúng"));
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new BadCredentialsException("Email hoặc mật khẩu không đúng");
-        }
+        User user = ((CustomUserDetails) authentication.getPrincipal()).getUser();
 
         String accessTokenStr = jwtTokenProvider.generateAccessToken(user);
         String refreshTokenStr = jwtTokenProvider.generateRefreshToken(user);
@@ -102,11 +109,9 @@ public class AuthServiceImpl implements AuthService {
                 user,
                 jwtTokenProvider.getRefreshTokenExpiryDate(),
                 getClientIp(httpRequest),
-                getDeviceInfo(httpRequest)
-        );
+                getDeviceInfo(httpRequest));
         refreshTokenRepository.save(refreshToken);
 
-        response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.createAccessTokenCookie(accessTokenStr).toString());
         response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.createRefreshTokenCookie(refreshTokenStr).toString());
 
         return new AuthResponse(accessTokenStr, refreshTokenStr, UserResponse.fromEntity(user));
@@ -114,14 +119,15 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public AuthResponse refreshToken(String refreshTokenInput, HttpServletRequest request, HttpServletResponse response) {
+    public AuthResponse refreshToken(String refreshTokenInput, HttpServletRequest request,
+            HttpServletResponse response) {
         String tokenToValidate = refreshTokenInput;
 
         if (!StringUtils.hasText(tokenToValidate)) {
             tokenToValidate = cookieHelper.getCookieValue(request, CookieHelper.REFRESH_TOKEN_COOKIE_NAME)
                     .orElse(null);
         }
-
+        // chặn trường hợp rỗng
         if (!StringUtils.hasText(tokenToValidate)) {
             throw new InvalidTokenException("Refresh token is missing");
         }
@@ -166,12 +172,11 @@ public class AuthServiceImpl implements AuthService {
                 user,
                 jwtTokenProvider.getRefreshTokenExpiryDate(),
                 getClientIp(request),
-                getDeviceInfo(request)
-        );
+                getDeviceInfo(request));
         refreshTokenRepository.save(newRefreshTokenEntity);
 
-        response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.createAccessTokenCookie(newAccessTokenStr).toString());
-        response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.createRefreshTokenCookie(newRefreshTokenStr).toString());
+        response.addHeader(HttpHeaders.SET_COOKIE,
+                cookieHelper.createRefreshTokenCookie(newRefreshTokenStr).toString());
 
         return new AuthResponse(newAccessTokenStr, newRefreshTokenStr, UserResponse.fromEntity(user));
     }
@@ -194,7 +199,6 @@ public class AuthServiceImpl implements AuthService {
             });
         }
 
-        response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.cleanAccessTokenCookie().toString());
         response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.cleanRefreshTokenCookie().toString());
     }
 

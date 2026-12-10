@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import vn.lnt.saas_customer_communication_platform.exception.InvalidOperationException;
 import vn.lnt.saas_customer_communication_platform.exception.ResourceNotFoundException;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.dto.CompanyResponse;
 import vn.lnt.saas_customer_communication_platform.feature.company.dto.CreateCompanyRequest;
@@ -40,7 +41,7 @@ class VisitorServiceTest {
     @BeforeEach
     void setUp() {
         if (!userRepository.existsByEmail("visitorowner@example.com")) {
-            User user = new User("visitorowner@example.com", "password123", "Visitor Owner", "ROLE_USER");
+            User user = new User("visitorowner@example.com", "password123", "Visitor Owner", UserRole.ROLE_USER);
             userRepository.save(user);
         }
 

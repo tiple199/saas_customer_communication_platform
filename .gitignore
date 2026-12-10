@@ -42,10 +42,14 @@ application.yaml
 application.yml
 .env
 *.env
-### Local Project Guidelines ###
+### Local AI Context & Project Guidelines ###
+.agents/
+AGENTS.md
+GEMINI.md
 PROJECT_RULES.md
+AI_MEMORY.md
 
 ### Uploaded Files & Documents ###
 uploads/
 uploads/**
-
+/docs

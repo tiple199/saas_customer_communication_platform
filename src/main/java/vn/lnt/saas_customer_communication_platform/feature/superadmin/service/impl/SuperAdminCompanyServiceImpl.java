@@ -11,6 +11,7 @@ import vn.lnt.saas_customer_communication_platform.dto.PageResponse;
 import vn.lnt.saas_customer_communication_platform.exception.InvalidOperationException;
 import vn.lnt.saas_customer_communication_platform.exception.ResourceNotFoundException;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.channel.entity.ChannelStatus;
 import vn.lnt.saas_customer_communication_platform.feature.channel.repository.ChannelRepository;
@@ -19,6 +20,7 @@ import vn.lnt.saas_customer_communication_platform.feature.company.entity.Compan
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMember;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberStatus;
+import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyStatus;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyMemberRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyRepository;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.repository.ConversationRepository;
@@ -84,10 +86,16 @@ public class SuperAdminCompanyServiceImpl implements SuperAdminCompanyService {
         validateSuperAdmin(currentUserEmail);
 
         String trimmedKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
-        String trimmedStatus = (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status))
-                ? status.trim().toUpperCase() : null;
+        CompanyStatus statusFilter = null;
+        if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
+            try {
+                statusFilter = CompanyStatus.valueOf(status.trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new InvalidOperationException("Trạng thái công ty không hợp lệ. Chỉ chấp nhận ACTIVE, INACTIVE hoặc SUSPENDED");
+            }
+        }
 
-        Page<Company> companyPage = companyRepository.searchCompanies(trimmedKeyword, trimmedStatus, pageable);
+        Page<Company> companyPage = companyRepository.searchCompanies(trimmedKeyword, statusFilter, pageable);
 
         List<SuperAdminCompanyItemDto> items = new ArrayList<>();
         for (Company company : companyPage.getContent()) {
@@ -195,8 +203,10 @@ public class SuperAdminCompanyServiceImpl implements SuperAdminCompanyService {
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
 
-        String newStatus = request.getStatus().trim().toUpperCase();
-        if (!"ACTIVE".equals(newStatus) && !"INACTIVE".equals(newStatus) && !"SUSPENDED".equals(newStatus)) {
+        CompanyStatus newStatus;
+        try {
+            newStatus = CompanyStatus.valueOf(request.getStatus().trim().toUpperCase());
+        } catch (IllegalArgumentException | NullPointerException e) {
             throw new InvalidOperationException("Trạng thái công ty không hợp lệ. Chỉ chấp nhận ACTIVE, INACTIVE hoặc SUSPENDED");
         }
 
@@ -264,7 +274,7 @@ public class SuperAdminCompanyServiceImpl implements SuperAdminCompanyService {
         dto.setId(company.getId());
         dto.setName(company.getName());
         dto.setLogoUrl(company.getLogoUrl());
-        dto.setStatus(company.getStatus());
+        dto.setStatus(company.getStatus() != null ? company.getStatus().name() : CompanyStatus.ACTIVE.name());
         dto.setCreatedAt(company.getCreatedAt());
 
         // Find Owner
@@ -312,9 +322,7 @@ public class SuperAdminCompanyServiceImpl implements SuperAdminCompanyService {
     private void validateSuperAdmin(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
-        if (user.getRole() == null ||
-                (!"ROLE_SUPER_ADMIN".equalsIgnoreCase(user.getRole().trim())
-                        && !"SUPER_ADMIN".equalsIgnoreCase(user.getRole().trim()))) {
+        if (user.getRole() != UserRole.ROLE_SUPER_ADMIN) {
             throw new InvalidOperationException("Chỉ Super Admin mới có quyền truy cập chức năng này");
         }
     }

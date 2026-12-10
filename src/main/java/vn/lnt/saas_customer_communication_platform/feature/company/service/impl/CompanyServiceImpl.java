@@ -8,6 +8,7 @@ import vn.lnt.saas_customer_communication_platform.exception.DuplicateResourceEx
 import vn.lnt.saas_customer_communication_platform.exception.InvalidOperationException;
 import vn.lnt.saas_customer_communication_platform.exception.ResourceNotFoundException;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.dto.AddMemberRequest;
 import vn.lnt.saas_customer_communication_platform.feature.company.dto.CompanyMemberResponse;
@@ -20,6 +21,7 @@ import vn.lnt.saas_customer_communication_platform.feature.company.entity.Compan
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMember;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberRole;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberStatus;
+import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyStatus;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyMemberRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.service.CompanyInvitationMailService;
@@ -67,21 +69,17 @@ public class CompanyServiceImpl implements CompanyService {
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
     }
 
-    private Long resolveTargetCompanyId(Long companyId) {
-        Long targetCompanyId = companyId != null ? companyId : TenantContext.getTenantId();
+    private Long resolveTargetCompanyId() {
+        Long targetCompanyId = TenantContext.getTenantId();
         if (targetCompanyId == null) {
             throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
         }
         return targetCompanyId;
     }
 
-    private CompanyMember getActiveAdminOrOwnerMember(User currentUser, Long companyId, String actionErrorMessage) {
+    private CompanyMember getAdminOrOwnerMember(User currentUser, Long companyId, String actionErrorMessage) {
         CompanyMember member = companyMemberRepository.findByIdUserIdAndIdCompanyId(currentUser.getId(), companyId)
                 .orElseThrow(() -> new InvalidOperationException("Bạn không phải là thành viên của công ty này"));
-
-        if (member.getStatus() != CompanyMemberStatus.ACTIVE) {
-            throw new InvalidOperationException("Tài khoản của bạn không ở trạng thái hoạt động trong công ty này");
-        }
 
         if (member.getRole() != CompanyMemberRole.OWNER && member.getRole() != CompanyMemberRole.ADMIN) {
             throw new InvalidOperationException(actionErrorMessage);
@@ -145,7 +143,7 @@ public class CompanyServiceImpl implements CompanyService {
         Company company = new Company(
                 request.getName(),
                 null,
-                "ACTIVE");
+                CompanyStatus.ACTIVE);
         Company savedCompany = companyRepository.save(company);
 
         CompanyMember member = new CompanyMember(
@@ -190,11 +188,12 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional(readOnly = true)
-    public CompanyResponse getCompanyById(String currentUserEmail, Long companyId) {
+    public CompanyResponse getCurrentCompany(String currentUserEmail) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Company company = getCompanyByIdOrThrow(companyId);
+        Long targetCompanyId = resolveTargetCompanyId();
+        Company company = getCompanyByIdOrThrow(targetCompanyId);
 
-        CompanyMember member = companyMemberRepository.findByIdUserIdAndIdCompanyId(currentUser.getId(), companyId)
+        CompanyMember member = companyMemberRepository.findByIdUserIdAndIdCompanyId(currentUser.getId(), targetCompanyId)
                 .orElseThrow(() -> new InvalidOperationException("Bạn không có quyền truy cập công ty này"));
 
         return CompanyResponse.fromEntity(company, member.getRole(), member.getJoinedAt());
@@ -202,17 +201,13 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional
-    public CompanyResponse updateCompany(String currentUserEmail, Long companyId, UpdateCompanyRequest request) {
+    public CompanyResponse updateCurrentCompany(String currentUserEmail, UpdateCompanyRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Company company = getCompanyByIdOrThrow(companyId);
+        Long targetCompanyId = resolveTargetCompanyId();
+        Company company = getCompanyByIdOrThrow(targetCompanyId);
 
-        CompanyMember member = companyMemberRepository.findByIdUserIdAndIdCompanyId(currentUser.getId(), companyId)
-                .orElseThrow(() -> new InvalidOperationException("Bạn không phải là thành viên của công ty này"));
-
-        if (member.getRole() != CompanyMemberRole.OWNER && member.getRole() != CompanyMemberRole.ADMIN) {
-            throw new InvalidOperationException(
-                    "Chỉ người sở hữu hoặc quản trị viên mới có quyền cập nhật thông tin công ty");
-        }
+        CompanyMember member = getAdminOrOwnerMember(currentUser, targetCompanyId,
+                "Chỉ người sở hữu hoặc quản trị viên mới có quyền cập nhật thông tin công ty");
 
         if (request.getName() != null && !request.getName().trim().isEmpty()) {
             company.setName(request.getName().trim());
@@ -221,7 +216,22 @@ public class CompanyServiceImpl implements CompanyService {
             company.setLogoUrl(request.getLogoUrl());
         }
         if (request.getStatus() != null && !request.getStatus().trim().isEmpty()) {
-            company.setStatus(request.getStatus().trim());
+            if (company.getStatus() == CompanyStatus.SUSPENDED) {
+                throw new InvalidOperationException(
+                        "Công ty đang bị tạm khóa bởi Quản trị viên hệ thống, bạn không thể tự thay đổi trạng thái");
+            }
+            CompanyStatus requestedStatus;
+            try {
+                requestedStatus = CompanyStatus.valueOf(request.getStatus().trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new InvalidOperationException(
+                        "Trạng thái công ty không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE");
+            }
+            if (requestedStatus == CompanyStatus.SUSPENDED) {
+                throw new InvalidOperationException(
+                        "Bạn chỉ có thể chuyển trạng thái công ty giữa ACTIVE và INACTIVE");
+            }
+            company.setStatus(requestedStatus);
         }
 
         Company updatedCompany = companyRepository.save(company);
@@ -234,7 +244,7 @@ public class CompanyServiceImpl implements CompanyService {
         User currentUser = getUserByEmail(currentUserEmail);
         Company company = getCompanyByIdOrThrow(companyId);
 
-        if ("SUSPENDED".equalsIgnoreCase(company.getStatus())) {
+        if (company.getStatus() == CompanyStatus.SUSPENDED) {
             throw new InvalidOperationException("Không thể chuyển sang doanh nghiệp đang bị tạm khóa.");
         }
 
@@ -254,18 +264,14 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<CompanyMemberResponse> getCompanyMembers(String currentUserEmail, Long companyId) {
+    public List<CompanyMemberResponse> getCompanyMembers(String currentUserEmail) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = resolveTargetCompanyId();
 
-        CompanyMember currentMember = companyMemberRepository
+        companyMemberRepository
                 .findByIdUserIdAndIdCompanyId(currentUser.getId(), targetCompanyId)
                 .orElseThrow(() -> new InvalidOperationException(
                         "Bạn không có quyền xem danh sách thành viên của công ty này"));
-
-        if (currentMember.getStatus() != CompanyMemberStatus.ACTIVE) {
-            throw new InvalidOperationException("Tài khoản của bạn không ở trạng thái hoạt động trong công ty này");
-        }
 
         List<CompanyMember> members = companyMemberRepository.findByIdCompanyId(targetCompanyId);
         if (members.isEmpty()) {
@@ -286,15 +292,15 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional
-    public CompanyMemberResponse addMember(String currentUserEmail, Long companyId, AddMemberRequest request) {
+    public CompanyMemberResponse addMember(String currentUserEmail, AddMemberRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = resolveTargetCompanyId();
         // Khóa bi quan (PESSIMISTIC_WRITE) trên bản ghi Company để chống race condition
         // vượt quá maxUser khi nhiều request thêm thành viên cùng lúc
         Company company = companyRepository.findByIdForUpdate(targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", targetCompanyId));
 
-        CompanyMember inviterMember = getActiveAdminOrOwnerMember(currentUser, targetCompanyId,
+        CompanyMember inviterMember = getAdminOrOwnerMember(currentUser, targetCompanyId,
                 "Chỉ người sở hữu hoặc quản trị viên mới có quyền thêm thành viên vào công ty");
 
         validateHigherPriority(inviterMember.getRole(), request.getRole(),
@@ -321,12 +327,12 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional
-    public void removeMember(String currentUserEmail, Long companyId, Long memberUserId) {
+    public void removeMember(String currentUserEmail, Long memberUserId) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = resolveTargetCompanyId();
         getCompanyByIdOrThrow(targetCompanyId);
 
-        CompanyMember inviterMember = getActiveAdminOrOwnerMember(currentUser, targetCompanyId,
+        CompanyMember inviterMember = getAdminOrOwnerMember(currentUser, targetCompanyId,
                 "Chỉ người sở hữu hoặc quản trị viên mới có quyền xóa thành viên");
 
         CompanyMember targetMember = companyMemberRepository.findByIdUserIdAndIdCompanyId(memberUserId, targetCompanyId)
@@ -346,10 +352,10 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional
-    public CompanyMemberResponse updateMemberStatus(String currentUserEmail, Long companyId, Long memberUserId,
+    public CompanyMemberResponse updateMemberStatus(String currentUserEmail, Long memberUserId,
             UpdateMemberStatusRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = resolveTargetCompanyId();
         if (request.getStatus() == CompanyMemberStatus.ACTIVE) {
             companyRepository.findByIdForUpdate(targetCompanyId)
                     .orElseThrow(() -> new ResourceNotFoundException("Company", "id", targetCompanyId));
@@ -357,7 +363,7 @@ public class CompanyServiceImpl implements CompanyService {
             getCompanyByIdOrThrow(targetCompanyId);
         }
 
-        CompanyMember inviterMember = getActiveAdminOrOwnerMember(currentUser, targetCompanyId,
+        CompanyMember inviterMember = getAdminOrOwnerMember(currentUser, targetCompanyId,
                 "Chỉ người sở hữu hoặc quản trị viên mới có quyền cập nhật trạng thái thành viên");
 
         CompanyMember targetMember = companyMemberRepository.findByIdUserIdAndIdCompanyId(memberUserId, targetCompanyId)
@@ -396,16 +402,16 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional
-    public CompanyMemberResponse createMemberAccount(String currentUserEmail, Long companyId,
+    public CompanyMemberResponse createMemberAccount(String currentUserEmail,
             CreateMemberAccountRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = resolveTargetCompanyId();
         // Khóa bi quan (PESSIMISTIC_WRITE) trên bản ghi Company để chống race condition
         // vượt quá maxUser khi tạo tài khoản đồng thời
         Company company = companyRepository.findByIdForUpdate(targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", targetCompanyId));
 
-        CompanyMember inviterMember = getActiveAdminOrOwnerMember(currentUser, targetCompanyId,
+        CompanyMember inviterMember = getAdminOrOwnerMember(currentUser, targetCompanyId,
                 "Chỉ người sở hữu hoặc quản trị viên mới có quyền tạo tài khoản thành viên");
 
         validateHigherPriority(inviterMember.getRole(), request.getRole(),
@@ -427,7 +433,7 @@ public class CompanyServiceImpl implements CompanyService {
                     request.getEmail(),
                     passwordEncoder.encode(request.getPassword()),
                     request.getFullName(),
-                    "ROLE_USER");
+                    UserRole.ROLE_USER);
             targetUser.setCurrentCompanyId(targetCompanyId);
             targetUser = userRepository.save(targetUser);
             initialStatus = CompanyMemberStatus.ACTIVE;
@@ -472,7 +478,7 @@ public class CompanyServiceImpl implements CompanyService {
         Company company = companyRepository.findByIdForUpdate(companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
 
-        if ("SUSPENDED".equalsIgnoreCase(company.getStatus())) {
+        if (company.getStatus() == CompanyStatus.SUSPENDED) {
             throw new InvalidOperationException("Doanh nghiệp này hiện đang bị tạm khóa, không thể chấp nhận lời mời");
         }
 

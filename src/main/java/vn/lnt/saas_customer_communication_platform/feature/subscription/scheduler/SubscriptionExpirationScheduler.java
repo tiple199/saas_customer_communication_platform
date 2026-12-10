@@ -2,6 +2,8 @@ package vn.lnt.saas_customer_communication_platform.feature.subscription.schedul
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.service.PaymentService;
@@ -21,9 +23,10 @@ public class SubscriptionExpirationScheduler {
     }
 
     /**
-     * Tự động quét và xử lý các subscription hết hạn mỗi đêm lúc 00:05.
+     * Tự động quét và xử lý các subscription hết hạn khi server khởi động xong và mỗi đêm lúc 00:05.
      * Cron expression: "0 5 0 * * ?" (Giây=0, Phút=5, Giờ=0, Mỗi ngày, Mỗi tháng, Bất kỳ ngày trong tuần).
      */
+    @EventListener(ApplicationReadyEvent.class)
     @Scheduled(cron = "${app.subscription.expiration-cron:0 5 0 * * ?}")
     public void runExpirationJob() {
         log.info("=== [BẮT ĐẦU CRON JOB] QUÉT VÀ XỬ LÝ HẾT HẠN GÓI CƯỚC SUBSCRIPTION ===");

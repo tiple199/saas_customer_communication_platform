@@ -5,6 +5,7 @@ import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Component;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -36,7 +37,7 @@ public class JwtTokenProvider {
                 .expiresAt(expiresAt)
                 .subject(user.getEmail())
                 .claim("userId", user.getId())
-                .claim("role", user.getRole())
+                .claim("role", (user.getRole() != null ? user.getRole() : UserRole.ROLE_USER).name())
                 .claim("type", "ACCESS")
                 .build();
 

@@ -12,7 +12,6 @@ import java.util.Optional;
 @Component
 public class CookieHelper {
 
-    public static final String ACCESS_TOKEN_COOKIE_NAME = "accessToken";
     public static final String REFRESH_TOKEN_COOKIE_NAME = "refreshToken";
 
     @Value("${jwt.cookie.secure:false}")
@@ -21,38 +20,15 @@ public class CookieHelper {
     @Value("${jwt.cookie.same-site:Lax}")
     private String sameSite;
 
-    @Value("${jwt.access-token-expiration-ms:900000}")
-    private long accessTokenExpirationMs;
-
     @Value("${jwt.refresh-token-expiration-ms:604800000}")
     private long refreshTokenExpirationMs;
-
-    public ResponseCookie createAccessTokenCookie(String token) {
-        return ResponseCookie.from(ACCESS_TOKEN_COOKIE_NAME, token)
-                .httpOnly(true)
-                .secure(secure)
-                .path("/")
-                .maxAge(Duration.ofMillis(accessTokenExpirationMs))
-                .sameSite(sameSite)
-                .build();
-    }
 
     public ResponseCookie createRefreshTokenCookie(String token) {
         return ResponseCookie.from(REFRESH_TOKEN_COOKIE_NAME, token)
                 .httpOnly(true)
                 .secure(secure)
-                .path("/")
+                .path("/api/v1/auth")
                 .maxAge(Duration.ofMillis(refreshTokenExpirationMs))
-                .sameSite(sameSite)
-                .build();
-    }
-
-    public ResponseCookie cleanAccessTokenCookie() {
-        return ResponseCookie.from(ACCESS_TOKEN_COOKIE_NAME, "")
-                .httpOnly(true)
-                .secure(secure)
-                .path("/")
-                .maxAge(0)
                 .sameSite(sameSite)
                 .build();
     }
@@ -61,7 +37,7 @@ public class CookieHelper {
         return ResponseCookie.from(REFRESH_TOKEN_COOKIE_NAME, "")
                 .httpOnly(true)
                 .secure(secure)
-                .path("/")
+                .path("/api/v1/auth")
                 .maxAge(0)
                 .sameSite(sameSite)
                 .build();

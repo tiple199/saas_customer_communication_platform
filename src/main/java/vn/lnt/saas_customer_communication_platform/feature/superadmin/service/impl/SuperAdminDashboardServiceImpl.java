@@ -8,10 +8,12 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.lnt.saas_customer_communication_platform.exception.InvalidOperationException;
 import vn.lnt.saas_customer_communication_platform.exception.ResourceNotFoundException;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.channel.repository.ChannelRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.Company;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberStatus;
+import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyStatus;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyMemberRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyRepository;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.repository.ConversationRepository;
@@ -181,7 +183,7 @@ public class SuperAdminDashboardServiceImpl implements SuperAdminDashboardServic
             dto.setId(c.getId());
             dto.setName(c.getName());
             dto.setLogoUrl(c.getLogoUrl());
-            dto.setStatus(c.getStatus());
+            dto.setStatus(c.getStatus() != null ? c.getStatus().name() : CompanyStatus.ACTIVE.name());
             dto.setCreatedAt(c.getCreatedAt());
 
             long members = companyMemberRepository.countByIdCompanyIdAndStatus(c.getId(), CompanyMemberStatus.ACTIVE);
@@ -204,10 +206,8 @@ public class SuperAdminDashboardServiceImpl implements SuperAdminDashboardServic
         return resp;
     }
 
-    private boolean isSuperAdminRole(String role) {
-        if (role == null) return false;
-        String normalized = role.trim().toUpperCase();
-        return "ROLE_SUPER_ADMIN".equals(normalized) || "SUPER_ADMIN".equals(normalized);
+    private boolean isSuperAdminRole(UserRole role) {
+        return role == UserRole.ROLE_SUPER_ADMIN;
     }
 }
 

@@ -23,11 +23,13 @@ public class User {
     @Column(name = "avatar_url")
     private String avatarUrl;
 
-    @Column(name = "status")
-    private String status;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", length = 20)
+    private UserStatus status = UserStatus.ACTIVE;
 
-    @Column(nullable = false)
-    private String role = "ROLE_USER";
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private UserRole role = UserRole.ROLE_USER;
 
     @Column(name = "current_company_id")
     private Long currentCompanyId;
@@ -40,6 +42,12 @@ public class User {
 
     @PrePersist
     protected void onCreate() {
+        if (this.status == null) {
+            this.status = UserStatus.ACTIVE;
+        }
+        if (this.role == null) {
+            this.role = UserRole.ROLE_USER;
+        }
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
@@ -52,11 +60,12 @@ public class User {
     public User() {
     }
 
-    public User(String email, String password, String fullName, String role) {
+    public User(String email, String password, String fullName, UserRole role) {
         this.email = email;
         this.password = password;
         this.fullName = fullName;
-        this.role = role != null ? role : "ROLE_USER";
+        this.role = role != null ? role : UserRole.ROLE_USER;
+        this.status = UserStatus.ACTIVE;
     }
 
     public Long getId() {
@@ -99,19 +108,19 @@ public class User {
         this.avatarUrl = avatarUrl;
     }
 
-    public String getStatus() {
+    public UserStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(UserStatus status) {
         this.status = status;
     }
 
-    public String getRole() {
+    public UserRole getRole() {
         return role;
     }
 
-    public void setRole(String role) {
+    public void setRole(UserRole role) {
         this.role = role;
     }
 

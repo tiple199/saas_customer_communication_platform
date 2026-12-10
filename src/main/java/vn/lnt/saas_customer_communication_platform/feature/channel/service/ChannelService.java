@@ -10,21 +10,21 @@ import java.util.List;
 
 public interface ChannelService {
 
-    ChannelResponse createChannel(String currentUserEmail, Long companyId, CreateChannelRequest request);
+    ChannelResponse createChannel(String currentUserEmail, CreateChannelRequest request);
 
-    List<ChannelResponse> getChannels(String currentUserEmail, Long companyId);
+    List<ChannelResponse> getChannels(String currentUserEmail);
 
-    PageResponse<ChannelResponse> getChannelsPaged(String currentUserEmail, Long companyId, Pageable pageable);
+    PageResponse<ChannelResponse> getChannelsPaged(String currentUserEmail, Pageable pageable);
 
-    ChannelResponse getChannelById(String currentUserEmail, Long companyId, Long channelId);
+    ChannelResponse getChannelById(String currentUserEmail, Long channelId);
 
-    ChannelResponse getChannelByKey(String currentUserEmail, Long companyId, String channelKey);
+    ChannelResponse getChannelByKey(String currentUserEmail, String channelKey);
 
-    ChannelResponse updateChannel(String currentUserEmail, Long companyId, Long channelId, UpdateChannelRequest request);
+    ChannelResponse updateChannel(String currentUserEmail, Long channelId, UpdateChannelRequest request);
 
-    ChannelResponse updateChannelAi(String currentUserEmail, Long companyId, Long channelId, boolean enabled);
+    ChannelResponse updateChannelAi(String currentUserEmail, Long channelId, boolean enabled);
 
-    ChannelResponse regenerateChannelKey(String currentUserEmail, Long companyId, Long channelId);
+    ChannelResponse regenerateChannelKey(String currentUserEmail, Long channelId);
 
-    void deleteChannel(String currentUserEmail, Long companyId, Long channelId);
+    void deleteChannel(String currentUserEmail, Long channelId);
 }

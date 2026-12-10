@@ -13,6 +13,7 @@ import vn.lnt.saas_customer_communication_platform.exception.DuplicateResourceEx
 import vn.lnt.saas_customer_communication_platform.exception.InvalidOperationException;
 import vn.lnt.saas_customer_communication_platform.exception.ResourceNotFoundException;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.CreatePlanRequest;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.CompanySubscriptionResponse;
@@ -80,14 +81,8 @@ public class PlanServiceImpl implements PlanService {
         this.planLimitEnforcementService = planLimitEnforcementService;
     }
 
-    public static boolean isSuperAdminRole(String role) {
-        if (role == null) {
-            return false;
-        }
-        String normalized = role.trim().toUpperCase();
-        return "ROLE_SUPER_ADMIN".equals(normalized)
-                || "SUPER_ADMIN".equals(normalized)
-                || "ROLE_ADMIN".equals(normalized);
+    public static boolean isSuperAdminRole(UserRole role) {
+        return role == UserRole.ROLE_SUPER_ADMIN;
     }
 
     private User getUserByEmail(String email) {

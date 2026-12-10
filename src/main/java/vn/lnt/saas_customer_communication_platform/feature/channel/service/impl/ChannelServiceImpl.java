@@ -50,13 +50,13 @@ public class ChannelServiceImpl implements ChannelService {
     private final KnowledgeBaseRepository knowledgeBaseRepository;
 
     public ChannelServiceImpl(ChannelRepository channelRepository,
-                              UserRepository userRepository,
-                              CompanyRepository companyRepository,
-                              CompanyMemberRepository companyMemberRepository,
-                              ChannelStrategyFactory channelStrategyFactory,
-                              ConversationRepository conversationRepository,
-                              PlanLimitEnforcementService planLimitEnforcementService,
-                              KnowledgeBaseRepository knowledgeBaseRepository) {
+            UserRepository userRepository,
+            CompanyRepository companyRepository,
+            CompanyMemberRepository companyMemberRepository,
+            ChannelStrategyFactory channelStrategyFactory,
+            ConversationRepository conversationRepository,
+            PlanLimitEnforcementService planLimitEnforcementService,
+            KnowledgeBaseRepository knowledgeBaseRepository) {
         this.channelRepository = channelRepository;
         this.userRepository = userRepository;
         this.companyRepository = companyRepository;
@@ -69,13 +69,17 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     @Transactional
-    public ChannelResponse createChannel(String currentUserEmail, Long companyId, CreateChannelRequest request) {
+    public ChannelResponse createChannel(String currentUserEmail, CreateChannelRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        Company company = getCompanyByIdOrThrow(targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
+        // Khóa bi quan (PESSIMISTIC_WRITE) trên bản ghi Company để chống race condition
+        // vượt quá maxChannel
+        Company company = companyRepository.findByIdForUpdate(targetCompanyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", targetCompanyId));
 
         // Chỉ OWNER hoặc ADMIN của công ty mới được phép tạo Channel
-        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền tạo kênh kết nối");
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền tạo kênh kết nối");
 
         // Enforce Plan Limits: maxChannel & aiEnabled
         planLimitEnforcementService.validateCanCreateChannel(targetCompanyId, request.getAiEnabled());
@@ -108,9 +112,9 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ChannelResponse> getChannels(String currentUserEmail, Long companyId) {
+    public List<ChannelResponse> getChannels(String currentUserEmail) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         // Thành viên ACTIVE của công ty có quyền xem danh sách channel
         validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
@@ -123,9 +127,9 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<ChannelResponse> getChannelsPaged(String currentUserEmail, Long companyId, Pageable pageable) {
+    public PageResponse<ChannelResponse> getChannelsPaged(String currentUserEmail, Pageable pageable) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
 
@@ -145,15 +149,14 @@ public class ChannelServiceImpl implements ChannelService {
                 channelPage.getNumber(),
                 channelPage.getSize(),
                 channelPage.getTotalElements(),
-                channelPage.getTotalPages()
-        );
+                channelPage.getTotalPages());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public ChannelResponse getChannelById(String currentUserEmail, Long companyId, Long channelId) {
+    public ChannelResponse getChannelById(String currentUserEmail, Long channelId) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
 
@@ -165,9 +168,9 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     @Transactional(readOnly = true)
-    public ChannelResponse getChannelByKey(String currentUserEmail, Long companyId, String channelKey) {
+    public ChannelResponse getChannelByKey(String currentUserEmail, String channelKey) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
 
@@ -179,11 +182,13 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     @Transactional
-    public ChannelResponse updateChannel(String currentUserEmail, Long companyId, Long channelId, UpdateChannelRequest request) {
+    public ChannelResponse updateChannel(String currentUserEmail, Long channelId,
+            UpdateChannelRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
-        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền cập nhật kênh kết nối");
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền cập nhật kênh kết nối");
 
         Channel channel = channelRepository.findByIdAndCompanyId(channelId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Channel", "id", channelId));
@@ -228,11 +233,12 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     @Transactional
-    public ChannelResponse updateChannelAi(String currentUserEmail, Long companyId, Long channelId, boolean enabled) {
+    public ChannelResponse updateChannelAi(String currentUserEmail, Long channelId, boolean enabled) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
-        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền bật/tắt AI cho kênh kết nối");
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền bật/tắt AI cho kênh kết nối");
 
         Channel channel = channelRepository.findByIdAndCompanyId(channelId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Channel", "id", channelId));
@@ -269,11 +275,12 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     @Transactional
-    public ChannelResponse regenerateChannelKey(String currentUserEmail, Long companyId, Long channelId) {
+    public ChannelResponse regenerateChannelKey(String currentUserEmail, Long channelId) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
-        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền tạo lại khóa kênh kết nối");
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền tạo lại khóa kênh kết nối");
 
         Channel channel = channelRepository.findByIdAndCompanyId(channelId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Channel", "id", channelId));
@@ -285,11 +292,12 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     @Transactional
-    public void deleteChannel(String currentUserEmail, Long companyId, Long channelId) {
+    public void deleteChannel(String currentUserEmail, Long channelId) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
-        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền xóa kênh kết nối");
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền xóa kênh kết nối");
 
         Channel channel = channelRepository.findByIdAndCompanyId(channelId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Channel", "id", channelId));
@@ -311,13 +319,8 @@ public class ChannelServiceImpl implements ChannelService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
     }
 
-    private Company getCompanyByIdOrThrow(Long companyId) {
-        return companyRepository.findById(companyId)
-                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
-    }
-
-    private Long resolveTargetCompanyId(Long companyId) {
-        Long targetCompanyId = companyId != null ? companyId : TenantContext.getTenantId();
+    private Long getCurrentTenantIdOrThrow() {
+        Long targetCompanyId = TenantContext.getTenantId();
         if (targetCompanyId == null) {
             throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
         }

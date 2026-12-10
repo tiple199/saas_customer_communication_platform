@@ -10,6 +10,7 @@ import vn.lnt.saas_customer_communication_platform.dto.PageResponse;
 import vn.lnt.saas_customer_communication_platform.exception.InvalidOperationException;
 import vn.lnt.saas_customer_communication_platform.exception.ResourceNotFoundException;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.Company;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMember;
@@ -57,9 +58,7 @@ public class SuperAdminPaymentServiceImpl implements SuperAdminPaymentService {
     private void validateSuperAdmin(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
-        if (user.getRole() == null ||
-                (!"ROLE_SUPER_ADMIN".equalsIgnoreCase(user.getRole().trim())
-                        && !"SUPER_ADMIN".equalsIgnoreCase(user.getRole().trim()))) {
+        if (user.getRole() != UserRole.ROLE_SUPER_ADMIN) {
             throw new InvalidOperationException("Chỉ Super Admin mới có quyền truy cập chức năng này");
         }
     }

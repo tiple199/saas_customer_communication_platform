@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
+import vn.lnt.saas_customer_communication_platform.feature.auth.entity.UserRole;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.entity.Plan;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.entity.Subscription;
@@ -47,11 +48,11 @@ class PlanControllerTest {
                 .build();
 
         if (!userRepository.existsByEmail("superadmin@example.com")) {
-            User superAdmin = new User("superadmin@example.com", "password123", "Super Admin", "ROLE_SUPER_ADMIN");
+            User superAdmin = new User("superadmin@example.com", "password123", "Super Admin", UserRole.ROLE_SUPER_ADMIN);
             userRepository.save(superAdmin);
         }
         if (!userRepository.existsByEmail("normalplanuser@example.com")) {
-            User normalUser = new User("normalplanuser@example.com", "password123", "Normal User", "ROLE_USER");
+            User normalUser = new User("normalplanuser@example.com", "password123", "Normal User", UserRole.ROLE_USER);
             userRepository.save(normalUser);
         }
     }
