@@ -29,9 +29,6 @@ public class PaymentGatewayStrategyFactory {
         PaymentGatewayStrategy strategy = strategyMap.get(provider);
         if (strategy == null) {
             strategy = strategyMap.get(PaymentProvider.SEPAY);
-            if (strategy == null) {
-                strategy = strategyMap.get(PaymentProvider.VIETQR);
-            }
         }
         if (strategy == null) {
             throw new InvalidOperationException("Chưa hỗ trợ cổng thanh toán: " + provider);

@@ -73,7 +73,7 @@ public class DataInitializer implements CommandLineRunner {
             freePlan.setMaxChannel(1);
             freePlan.setAiEnabled(false);
             freePlan.setAiQuota(0);
-            freePlan.setStorageLimit(100L);
+            freePlan.setStorageLimit(0L);
             freePlan.setStatus(vn.lnt.saas_customer_communication_platform.feature.subscription.entity.PlanStatus.ACTIVE);
             planRepository.save(freePlan);
 

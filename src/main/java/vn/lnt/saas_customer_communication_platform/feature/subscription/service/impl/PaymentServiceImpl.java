@@ -83,10 +83,10 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional
-    public PaymentOrderResponse createPaymentOrder(String currentUserEmail, Long companyId,
+    public PaymentOrderResponse createPaymentOrder(String currentUserEmail,
             CreatePaymentOrderRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = companyId != null ? companyId : TenantContext.getTenantId();
+        Long targetCompanyId = TenantContext.getTenantId();
         if (targetCompanyId == null) {
             throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
         }
@@ -109,7 +109,7 @@ public class PaymentServiceImpl implements PaymentService {
         int durationMonths = (request.getDurationMonths() != null && request.getDurationMonths() == 12) ? 12 : 1;
         String provider = (request.getPaymentProvider() != null && !request.getPaymentProvider().isBlank())
                 ? request.getPaymentProvider().toUpperCase().trim()
-                : "VIETQR";
+                : "SEPAY";
 
         LocalDateTime now = LocalDateTime.now();
         BigDecimal amountToPay;
@@ -123,6 +123,11 @@ public class PaymentServiceImpl implements PaymentService {
                     || currentSub.getPlan().getPrice().compareTo(BigDecimal.ZERO) <= 0) {
                 throw new InvalidOperationException(
                         "Gói cước hiện tại là gói Miễn phí (Starter) nên không cần gia hạn");
+            }
+            if (currentSub.getEndAt() != null && currentSub.getEndAt().isAfter(now.plusDays(3))) {
+                throw new InvalidOperationException(
+                        "Gói dịch vụ hiện tại vẫn còn hạn đến ngày " + currentSub.getEndAt().toLocalDate()
+                                + ". Bạn chỉ có thể gia hạn khi gói sắp hết hạn (còn tối đa 3 ngày).");
             }
             targetPlan = currentSub.getPlan();
             fullPrice = targetPlan.getPrice().multiply(BigDecimal.valueOf(durationMonths));
@@ -161,15 +166,8 @@ public class PaymentServiceImpl implements PaymentService {
                 throw new InvalidOperationException("Gói dịch vụ được chọn hiện không còn mở đăng ký mới");
             }
 
-            boolean isAnnual = isAnnualSubscription(currentSub, now);
-            if (isAnnual && durationMonths != 12) {
-                throw new InvalidOperationException(
-                        "Gói hiện tại của bạn là gói theo Năm. Khi nâng cấp, bạn cần chọn chu kỳ 1 Năm (12 Tháng) để bảo toàn giá trị khấu trừ tiền thừa.");
-            }
-
-            fullPrice = targetPlan.getPrice().multiply(BigDecimal.valueOf(durationMonths));
-
-            // Tính Proration tiền thừa
+            // 1. Tính Proration tiền thừa trước
+            BigDecimal rawUnusedCredit = BigDecimal.ZERO;
             if (currentSub != null && currentSub.getPlan() != null
                     && currentSub.getPlan().getPrice().compareTo(BigDecimal.ZERO) > 0
                     && currentSub.getEndAt() != null && currentSub.getEndAt().isAfter(now)) {
@@ -180,18 +178,22 @@ public class PaymentServiceImpl implements PaymentService {
                 BigDecimal dailyRate = currentSub.getPlan().getPrice()
                         .divide(BigDecimal.valueOf(30), 4, RoundingMode.HALF_UP);
 
-                unusedCredit = dailyRate.multiply(BigDecimal.valueOf(remainingDays))
+                rawUnusedCredit = dailyRate.multiply(BigDecimal.valueOf(remainingDays))
                         .setScale(0, RoundingMode.DOWN);
-
-                if (unusedCredit.compareTo(fullPrice) > 0) {
-                    unusedCredit = fullPrice;
-                }
             }
+
+            // 2. Chỉ bắt buộc chu kỳ 12 tháng khi tiền thừa gói cũ >= giá 1 tháng của gói mới
+            boolean requireAnnual = targetPlan.getPrice().compareTo(BigDecimal.ZERO) > 0
+                    && rawUnusedCredit.compareTo(targetPlan.getPrice()) >= 0;
+            if (requireAnnual && durationMonths != 12) {
+                throw new InvalidOperationException(
+                        "Số dư khấu trừ từ gói hiện tại lớn hơn giá 1 tháng của gói mới. Vui lòng chọn chu kỳ 1 Năm (12 Tháng) để bảo toàn trọn vẹn giá trị khấu trừ của bạn.");
+            }
+
+            fullPrice = targetPlan.getPrice().multiply(BigDecimal.valueOf(durationMonths));
+            unusedCredit = rawUnusedCredit.compareTo(fullPrice) > 0 ? fullPrice : rawUnusedCredit;
 
             amountToPay = fullPrice.subtract(unusedCredit);
-            if (amountToPay.compareTo(BigDecimal.ZERO) < 0) {
-                amountToPay = BigDecimal.ZERO;
-            }
         }
 
         // Tạo Subscription tạm nếu công ty chưa có bất kỳ subscription nào
@@ -226,7 +228,7 @@ public class PaymentServiceImpl implements PaymentService {
         PaymentProvider requestedProvider = PaymentProvider.fromString(provider);
         PaymentGatewayStrategy strategy = paymentGatewayStrategyFactory.getStrategy(requestedProvider);
 
-        // Gọi Payment Gateway Strategy (SePay, VietQR, Simulated,...)
+        // Gọi Payment Gateway Strategy (SePay, Simulated)
         PaymentGatewayOrderRequest gwReq = new PaymentGatewayOrderRequest();
         gwReq.setOrderCode(orderCode);
         gwReq.setAmount(amountToPay);
@@ -653,21 +655,6 @@ public class PaymentServiceImpl implements PaymentService {
                         sub.getId(), targetPlan.getName(), sub.getEndAt());
             }
         }
-    }
-
-    private boolean isAnnualSubscription(Subscription currentSub, LocalDateTime now) {
-        if (currentSub == null || currentSub.getEndAt() == null || currentSub.getEndAt().isBefore(now)) {
-            return false;
-        }
-        if (currentSub.getPlan() == null || currentSub.getPlan().getPrice() == null
-                || currentSub.getPlan().getPrice().compareTo(BigDecimal.ZERO) <= 0) {
-            return false;
-        }
-        if (currentSub.getStartAt() != null
-                && Duration.between(currentSub.getStartAt(), currentSub.getEndAt()).toDays() > 60) {
-            return true;
-        }
-        return Duration.between(now, currentSub.getEndAt()).toDays() > 30;
     }
 
     private User getUserByEmail(String email) {

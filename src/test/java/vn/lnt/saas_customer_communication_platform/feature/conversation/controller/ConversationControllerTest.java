@@ -1,6 +1,5 @@
 package vn.lnt.saas_customer_communication_platform.feature.conversation.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -9,7 +8,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
@@ -25,15 +23,17 @@ import vn.lnt.saas_customer_communication_platform.feature.company.entity.Compan
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.service.CompanyService;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.AssignConversationRequest;
-import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.CreateConversationRequest;
+import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.ConversationResolutionResult;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.SendConversationMessageRequest;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.UpdateConversationStatusRequest;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.entity.Conversation;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.entity.ConversationMessage;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.entity.ConversationStatus;
+import vn.lnt.saas_customer_communication_platform.feature.conversation.entity.HandlingMode;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.entity.Visitor;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.repository.ConversationMessageRepository;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.repository.ConversationRepository;
+import vn.lnt.saas_customer_communication_platform.feature.conversation.service.ConversationService;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.service.VisitorService;
 
 import java.time.LocalDateTime;
@@ -71,6 +71,9 @@ class ConversationControllerTest {
 
     @Autowired
     private VisitorService visitorService;
+
+    @Autowired
+    private ConversationService conversationService;
 
     @Autowired
     private ConversationRepository conversationRepository;
@@ -130,70 +133,32 @@ class ConversationControllerTest {
 
     @Test
     void createAndGetConversationSuccessTest() throws Exception {
-        CreateConversationRequest createReq = new CreateConversationRequest(aiChannel.getId(), visitor.getId());
-
         // 1. Tạo Conversation trên kênh bật AI -> handlingMode = AI, status = OPEN
-        MvcResult createResult = mockMvc.perform(post("/api/v1/conversations")
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.statusCode").value(201))
-                .andExpect(jsonPath("$.data.status").value("OPEN"))
-                .andExpect(jsonPath("$.data.handlingMode").value("AI"))
-                .andExpect(jsonPath("$.data.visitorId").value(visitor.getId()))
-                .andExpect(jsonPath("$.data.visitorName").value("Lê Văn Khách"))
-                .andExpect(jsonPath("$.data.channelId").value(aiChannel.getId()))
-                .andExpect(jsonPath("$.data.companyId").value(companyId))
-                .andReturn();
-
-        JsonNode root = objectMapper.readTree(createResult.getResponse().getContentAsString());
-        long conversationId = root.path("data").path("id").asLong();
+        ConversationResolutionResult aiResult = conversationService.getOrCreateActiveConversation(aiChannel, visitor);
+        Conversation aiConv = aiResult.getConversation();
+        assertEquals(ConversationStatus.OPEN, aiConv.getStatus());
+        assertEquals(HandlingMode.AI, aiConv.getHandlingMode());
+        long conversationId = aiConv.getId();
 
         // 2. Gọi tạo lại cùng Visitor + Channel khi cuộc hội thoại đang OPEN -> trả về đúng conversationId cũ
-        MvcResult duplicateResult = mockMvc.perform(post("/api/v1/conversations")
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        long secondId = objectMapper.readTree(duplicateResult.getResponse().getContentAsString())
-                .path("data").path("id").asLong();
-        assertEquals(conversationId, secondId);
+        ConversationResolutionResult duplicateResult = conversationService.getOrCreateActiveConversation(aiChannel, visitor);
+        assertEquals(conversationId, duplicateResult.getConversation().getId());
 
         // 3. Tạo Conversation trên kênh tắt AI -> handlingMode = HUMAN
-        CreateConversationRequest humanReq = new CreateConversationRequest(humanChannel.getId(), visitor.getId());
-        mockMvc.perform(post("/api/v1/conversations")
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(humanReq)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.status").value("OPEN"))
-                .andExpect(jsonPath("$.data.handlingMode").value("HUMAN"));
+        Conversation humanConv = conversationService.getOrCreateActiveConversation(humanChannel, visitor).getConversation();
+        assertEquals(ConversationStatus.OPEN, humanConv.getStatus());
+        assertEquals(HandlingMode.HUMAN, humanConv.getHandlingMode());
 
         // 4. Lấy chi tiết Conversation theo ID
         mockMvc.perform(get("/api/v1/conversations/" + conversationId)
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("convowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(conversationId))
                 .andExpect(jsonPath("$.data.visitorEmail").value("khach@example.com"));
 
-        // 5. Lấy danh sách Conversations
-        mockMvc.perform(get("/api/v1/conversations")
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data", hasSize(greaterThanOrEqualTo(2))));
-
-        // 6. Lấy danh sách Conversations phân trang có lọc status=OPEN
+        // 5. Lấy danh sách Conversations phân trang có lọc status=OPEN
         mockMvc.perform(get("/api/v1/conversations/paged")
                         .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .param("status", "OPEN"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items", hasSize(greaterThanOrEqualTo(2))));
@@ -201,27 +166,15 @@ class ConversationControllerTest {
 
     @Test
     void nonMemberCannotAccessConversationsTest() throws Exception {
-        mockMvc.perform(get("/api/v1/conversations")
-                        .with(jwt().jwt(j -> j.subject("convstranger@example.com")))
-                        .param("companyId", companyId.toString()))
+        mockMvc.perform(get("/api/v1/conversations/paged")
+                        .with(jwt().jwt(j -> j.subject("convstranger@example.com"))))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void restoreResolvedConversationReopensAndReturnsMessagesTest() throws Exception {
-        CreateConversationRequest createReq = new CreateConversationRequest(aiChannel.getId(), visitor.getId());
-        MvcResult createResult = mockMvc.perform(post("/api/v1/conversations")
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        long conversationId = objectMapper.readTree(createResult.getResponse().getContentAsString())
-                .path("data").path("id").asLong();
-
-        Conversation conversation = conversationRepository.findById(conversationId).orElseThrow();
+        Conversation conversation = conversationService.getOrCreateActiveConversation(aiChannel, visitor).getConversation();
+        long conversationId = conversation.getId();
         Company company = conversation.getChannel().getCompany();
 
         ConversationMessage message = new ConversationMessage();
@@ -239,8 +192,7 @@ class ConversationControllerTest {
 
         // Gọi API restore cuộc hội thoại
         mockMvc.perform(post("/api/v1/conversations/" + conversationId + "/restore")
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("convowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200))
                 .andExpect(jsonPath("$.data.conversation.id").value(conversationId))
@@ -250,8 +202,7 @@ class ConversationControllerTest {
 
         // Gọi API lấy danh sách tin nhắn của cuộc hội thoại
         mockMvc.perform(get("/api/v1/conversations/" + conversationId + "/messages")
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("convowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(1)))
                 .andExpect(jsonPath("$.data[0].senderType").value("VISITOR"))
@@ -260,18 +211,9 @@ class ConversationControllerTest {
 
     @Test
     void assignStaffToConversationSuccessTest() throws Exception {
-        CreateConversationRequest createReq = new CreateConversationRequest(aiChannel.getId(), visitor.getId());
-        MvcResult createResult = mockMvc.perform(post("/api/v1/conversations")
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.handlingMode").value("AI"))
-                .andReturn();
-
-        long conversationId = objectMapper.readTree(createResult.getResponse().getContentAsString())
-                .path("data").path("id").asLong();
+        Conversation conversation = conversationService.getOrCreateActiveConversation(aiChannel, visitor).getConversation();
+        assertEquals(HandlingMode.AI, conversation.getHandlingMode());
+        long conversationId = conversation.getId();
 
         User owner = userRepository.findByEmail("convowner@example.com").orElseThrow();
         User stranger = userRepository.findByEmail("convstranger@example.com").orElseThrow();
@@ -280,7 +222,6 @@ class ConversationControllerTest {
         AssignConversationRequest assignReq = new AssignConversationRequest(owner.getId());
         mockMvc.perform(post("/api/v1/conversations/" + conversationId + "/assign")
                         .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(assignReq)))
                 .andExpect(status().isOk())
@@ -293,7 +234,6 @@ class ConversationControllerTest {
         AssignConversationRequest invalidAssignReq = new AssignConversationRequest(stranger.getId());
         mockMvc.perform(post("/api/v1/conversations/" + conversationId + "/assign")
                         .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(invalidAssignReq)))
                 .andExpect(status().isBadRequest());
@@ -301,17 +241,7 @@ class ConversationControllerTest {
 
     @Test
     void staffSendMessageReplySuccessTest() throws Exception {
-        CreateConversationRequest createReq = new CreateConversationRequest(aiChannel.getId(), visitor.getId());
-        MvcResult createResult = mockMvc.perform(post("/api/v1/conversations")
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        long conversationId = objectMapper.readTree(createResult.getResponse().getContentAsString())
-                .path("data").path("id").asLong();
+        long conversationId = conversationService.getOrCreateActiveConversation(aiChannel, visitor).getConversation().getId();
 
         User owner = userRepository.findByEmail("convowner@example.com").orElseThrow();
 
@@ -323,7 +253,6 @@ class ConversationControllerTest {
 
         mockMvc.perform(post("/api/v1/conversations/" + conversationId + "/messages")
                         .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(replyReq)))
                 .andExpect(status().isCreated())
@@ -336,8 +265,7 @@ class ConversationControllerTest {
 
         // Kiểm tra Conversation đã tự động gán assigneeId và chuyển sang HUMAN
         mockMvc.perform(get("/api/v1/conversations/" + conversationId)
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString()))
+                        .with(jwt().jwt(j -> j.subject("convowner@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.assigneeId").value(owner.getId()))
                 .andExpect(jsonPath("$.data.handlingMode").value("HUMAN"));
@@ -345,23 +273,12 @@ class ConversationControllerTest {
 
     @Test
     void updateConversationStatusSuccessTest() throws Exception {
-        CreateConversationRequest createReq = new CreateConversationRequest(aiChannel.getId(), visitor.getId());
-        MvcResult createResult = mockMvc.perform(post("/api/v1/conversations")
-                        .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(createReq)))
-                .andExpect(status().isCreated())
-                .andReturn();
-
-        long conversationId = objectMapper.readTree(createResult.getResponse().getContentAsString())
-                .path("data").path("id").asLong();
+        long conversationId = conversationService.getOrCreateActiveConversation(aiChannel, visitor).getConversation().getId();
 
         // Chuyển trạng thái sang RESOLVED -> resolvedAt được tự động gán
         UpdateConversationStatusRequest resolveReq = new UpdateConversationStatusRequest(ConversationStatus.RESOLVED);
         mockMvc.perform(patch("/api/v1/conversations/" + conversationId + "/status")
                         .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(resolveReq)))
                 .andExpect(status().isOk())
@@ -374,7 +291,6 @@ class ConversationControllerTest {
         UpdateConversationStatusRequest closeReq = new UpdateConversationStatusRequest(ConversationStatus.CLOSED);
         mockMvc.perform(patch("/api/v1/conversations/" + conversationId + "/status")
                         .with(jwt().jwt(j -> j.subject("convowner@example.com")))
-                        .param("companyId", companyId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(closeReq)))
                 .andExpect(status().isOk())

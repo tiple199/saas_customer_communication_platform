@@ -80,7 +80,6 @@ class ChatRoomControllerTest {
         String createRoomJson = String.format("""
                 {
                     "name": "Team Dev Chat",
-                    "type": "GROUP",
                     "memberUserIds": [%d]
                 }
                 """, chatMember.getId());
@@ -147,7 +146,6 @@ class ChatRoomControllerTest {
         String createJson = String.format("""
                 {
                     "name": "Backend Team",
-                    "type": "GROUP",
                     "memberUserIds": [%d]
                 }
                 """, member1.getId());
@@ -241,7 +239,6 @@ class ChatRoomControllerTest {
         String createJson = String.format("""
                 {
                     "name": "General Chat",
-                    "type": "GROUP",
                     "memberUserIds": [%d]
                 }
                 """, member.getId());
@@ -330,7 +327,6 @@ class ChatRoomControllerTest {
         String createJson = String.format("""
                 {
                     "name": "Project Alpha",
-                    "type": "GROUP",
                     "memberUserIds": [%d]
                 }
                 """, member.getId());

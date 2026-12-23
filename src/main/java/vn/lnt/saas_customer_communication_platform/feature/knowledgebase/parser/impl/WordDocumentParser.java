@@ -26,13 +26,13 @@ public class WordDocumentParser implements DocumentParser {
         try (ByteArrayInputStream bais = new ByteArrayInputStream(bytes)) {
             // Thử parse DOCX
             try (XWPFDocument docx = new XWPFDocument(bais);
-                 XWPFWordExtractor extractor = new XWPFWordExtractor(docx)) {
+                    XWPFWordExtractor extractor = new XWPFWordExtractor(docx)) {
                 return extractor.getText();
             } catch (Exception exDocx) {
                 // Nếu không phải DOCX, thử parse DOC (Word 97-2003)
                 try (ByteArrayInputStream baisDoc = new ByteArrayInputStream(bytes);
-                     HWPFDocument doc = new HWPFDocument(baisDoc);
-                     WordExtractor extractorDoc = new WordExtractor(doc)) {
+                        HWPFDocument doc = new HWPFDocument(baisDoc);
+                        WordExtractor extractorDoc = new WordExtractor(doc)) {
                     return extractorDoc.getText();
                 }
             }

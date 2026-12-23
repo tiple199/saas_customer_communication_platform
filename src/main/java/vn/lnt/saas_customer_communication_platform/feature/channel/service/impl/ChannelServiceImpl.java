@@ -116,8 +116,9 @@ public class ChannelServiceImpl implements ChannelService {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = getCurrentTenantIdOrThrow();
 
-        // Thành viên ACTIVE của công ty có quyền xem danh sách channel
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        // Chỉ OWNER hoặc ADMIN của công ty mới có quyền xem danh sách & cấu hình channel
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền xem danh sách kênh kết nối");
 
         return channelRepository.findByCompanyId(targetCompanyId)
                 .stream()
@@ -131,7 +132,8 @@ public class ChannelServiceImpl implements ChannelService {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = getCurrentTenantIdOrThrow();
 
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền xem danh sách kênh kết nối");
 
         int validPage = Math.max(pageable.getPageNumber(), 0);
         int validSize = pageable.getPageSize() <= 0 ? 20 : Math.min(pageable.getPageSize(), 100);
@@ -158,7 +160,8 @@ public class ChannelServiceImpl implements ChannelService {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = getCurrentTenantIdOrThrow();
 
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền xem thông tin kênh kết nối");
 
         Channel channel = channelRepository.findByIdAndCompanyId(channelId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Channel", "id", channelId));
@@ -172,7 +175,8 @@ public class ChannelServiceImpl implements ChannelService {
         User currentUser = getUserByEmail(currentUserEmail);
         Long targetCompanyId = getCurrentTenantIdOrThrow();
 
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
+                "Chỉ quản trị viên hoặc chủ công ty mới có quyền xem thông tin kênh kết nối");
 
         Channel channel = channelRepository.findByChannelKeyAndCompanyId(channelKey, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Channel", "channelKey", channelKey));
@@ -325,15 +329,6 @@ public class ChannelServiceImpl implements ChannelService {
             throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
         }
         return targetCompanyId;
-    }
-
-    private void validateActiveCompanyMember(Long userId, Long companyId) {
-        CompanyMember member = companyMemberRepository.findByIdUserIdAndIdCompanyId(userId, companyId)
-                .orElseThrow(() -> new InvalidOperationException("Bạn không phải là thành viên của công ty này"));
-
-        if (member.getStatus() != CompanyMemberStatus.ACTIVE) {
-            throw new InvalidOperationException("Tài khoản của bạn không ở trạng thái hoạt động trong công ty này");
-        }
     }
 
     private void validateActiveAdminOrOwner(Long userId, Long companyId, String actionErrorMessage) {

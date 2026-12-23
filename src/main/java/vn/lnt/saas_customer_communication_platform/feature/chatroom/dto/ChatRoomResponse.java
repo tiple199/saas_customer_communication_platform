@@ -30,6 +30,11 @@ public class ChatRoomResponse {
      */
     private Long unreadCount = 0L;
 
+    /**
+     * ID tin nhắn gần nhất người dùng hiện tại đã đọc trong phòng (null nếu chưa đọc tin nào).
+     */
+    private Long lastReadMessageId;
+
     public ChatRoomResponse() {
     }
 
@@ -149,5 +154,13 @@ public class ChatRoomResponse {
 
     public void setUnreadCount(Long unreadCount) {
         this.unreadCount = unreadCount;
+    }
+
+    public Long getLastReadMessageId() {
+        return lastReadMessageId;
+    }
+
+    public void setLastReadMessageId(Long lastReadMessageId) {
+        this.lastReadMessageId = lastReadMessageId;
     }
 }

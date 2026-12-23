@@ -29,13 +29,10 @@ public class PaymentController {
     @PostMapping("/payments/create-order")
     public ResponseEntity<ApiResponse<PaymentOrderResponse>> createPaymentOrder(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestHeader(value = "X-Company-Id", required = false) Long companyIdHeader,
-            @RequestParam(value = "companyId", required = false) Long companyIdParam,
             @Valid @RequestBody CreatePaymentOrderRequest request) {
 
         String currentUserEmail = jwt.getSubject();
-        Long companyId = companyIdParam != null ? companyIdParam : companyIdHeader;
-        PaymentOrderResponse response = paymentService.createPaymentOrder(currentUserEmail, companyId, request);
+        PaymentOrderResponse response = paymentService.createPaymentOrder(currentUserEmail, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Tạo đơn hàng thanh toán thành công", response));
     }
@@ -65,7 +62,8 @@ public class PaymentController {
             @RequestHeader(value = "Authorization", required = false) String authorizationHeader,
             @RequestBody String rawBody) {
 
-        PaymentResponse response = paymentService.handleSePayWebhook(rawBody, sepaySignature, sepayTimestamp, authorizationHeader);
+        PaymentResponse response = paymentService.handleSePayWebhook(rawBody, sepaySignature, sepayTimestamp,
+                authorizationHeader);
         return ResponseEntity.ok(ApiResponse.success("SePay Webhook đã xử lý thành công", response));
     }
 
@@ -96,7 +94,8 @@ public class PaymentController {
             Pageable pageable) {
 
         String currentUserEmail = jwt.getSubject();
-        PageResponse<PaymentResponse> response = paymentService.getCompanyPayments(currentUserEmail, companyId, pageable);
+        PageResponse<PaymentResponse> response = paymentService.getCompanyPayments(currentUserEmail, companyId,
+                pageable);
         return ResponseEntity.ok(ApiResponse.success("Lấy lịch sử thanh toán thành công", response));
     }
 

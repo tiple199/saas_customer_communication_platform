@@ -12,27 +12,23 @@ import java.util.List;
 
 public interface DocumentService {
 
-    DocumentResponse uploadDocument(String currentUserEmail, Long companyId, Long knowledgeBaseId, MultipartFile file);
+    DocumentResponse uploadDocument(String currentUserEmail, Long knowledgeBaseId, MultipartFile file);
 
-    PageResponse<DocumentResponse> getDocumentsByKnowledgeBase(String currentUserEmail, Long companyId,
-                                                               Long knowledgeBaseId, String search, Pageable pageable);
+    PageResponse<DocumentResponse> getDocumentsByKnowledgeBase(Long knowledgeBaseId, String search, Pageable pageable);
 
-    DocumentResponse getDocumentById(String currentUserEmail, Long companyId, Long id);
+    DocumentResponse getDocumentById(Long id);
 
-    DocumentResponse processDocument(String currentUserEmail, Long companyId, Long id);
-
-    List<DocumentChunkSearchResult> searchSimilarChunks(String currentUserEmail, Long companyId,
-                                                        Long knowledgeBaseId, String query, int topK, double minScore);
+    DocumentResponse processDocument(String currentUserEmail, Long id);
 
     List<DocumentChunkSearchResult> retrieveSimilarChunksByCompany(Long companyId, Long knowledgeBaseId,
                                                                    String query, int topK, double minScore);
 
-    DocumentPreviewResponse getDocumentPreview(String currentUserEmail, Long companyId, Long id);
+    DocumentPreviewResponse getDocumentPreview(Long id);
 
-    Resource downloadDocument(String currentUserEmail, Long companyId, Long id);
+    Resource downloadDocument(Long id);
 
-    void deleteDocument(String currentUserEmail, Long companyId, Long id);
+    void deleteDocument(String currentUserEmail, Long id);
 
-    void deleteDocumentsBatch(String currentUserEmail, Long companyId, List<Long> documentIds);
+    void deleteDocumentsBatch(String currentUserEmail, List<Long> documentIds);
 }
 

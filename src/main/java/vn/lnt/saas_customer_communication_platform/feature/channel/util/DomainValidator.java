@@ -113,7 +113,7 @@ public final class DomainValidator {
                         return true;
                     }
                 } else {
-                    if (originHostOnly.equals(pattern) || originHost.equals(pattern)) {
+                    if (originHostOnly.equals(pattern)) {
                         return true;
                     }
                 }

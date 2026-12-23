@@ -23,6 +23,7 @@ import vn.lnt.saas_customer_communication_platform.feature.subscription.service.
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 @Service
 public class PlanLimitEnforcementServiceImpl implements PlanLimitEnforcementService {
@@ -156,8 +157,26 @@ public class PlanLimitEnforcementServiceImpl implements PlanLimitEnforcementServ
 
     @Override
     @Transactional(readOnly = true)
+    public void validateCanUseKnowledgeBase(Long companyId) {
+        Plan plan = getEffectivePlan(companyId);
+        if (!Boolean.TRUE.equals(plan.getAiEnabled())) {
+            throw new InvalidOperationException(String.format(
+                    "Gói dịch vụ %s không hỗ trợ tính năng Cơ sở tri thức & Trợ lý AI. Vui lòng nâng cấp lên gói Pro hoặc Enterprise.",
+                    plan.getName()
+            ));
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public void validateCanUploadDocument(Long companyId, long newFileSizeBytes) {
         Plan plan = getEffectivePlan(companyId);
+        if (!Boolean.TRUE.equals(plan.getAiEnabled()) || (plan.getStorageLimit() != null && plan.getStorageLimit() <= 0)) {
+            throw new InvalidOperationException(String.format(
+                    "Gói dịch vụ %s không hỗ trợ tải lên tài liệu RAG. Vui lòng nâng cấp lên gói Pro hoặc Enterprise.",
+                    plan.getName()
+            ));
+        }
         if (plan.getStorageLimit() != null && plan.getStorageLimit() > 0) {
             Long currentBytes = documentRepository.sumFileSizeByCompanyId(companyId);
             long currentStorageBytes = (currentBytes != null) ? currentBytes : 0L;
@@ -185,9 +204,9 @@ public class PlanLimitEnforcementServiceImpl implements PlanLimitEnforcementServ
             return false;
         }
 
-        LocalDateTime startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay();
-        long usedThisMonth = conversationMessageRepository.countAiMessagesSince(companyId, startOfMonth);
-        return usedThisMonth < plan.getAiQuota();
+        LocalDateTime cycleStart = getCurrentBillingCycleStart(companyId);
+        long usedThisCycle = conversationMessageRepository.countAiMessagesSince(companyId, cycleStart);
+        return usedThisCycle < plan.getAiQuota();
     }
 
     @Override
@@ -199,8 +218,8 @@ public class PlanLimitEnforcementServiceImpl implements PlanLimitEnforcementServ
         Long currentBytes = documentRepository.sumFileSizeByCompanyId(companyId);
         long usedStorageBytes = (currentBytes != null) ? currentBytes : 0L;
 
-        LocalDateTime startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay();
-        long usedAiQuota = conversationMessageRepository.countAiMessagesSince(companyId, startOfMonth);
+        LocalDateTime cycleStart = getCurrentBillingCycleStart(companyId);
+        long usedAiQuota = conversationMessageRepository.countAiMessagesSince(companyId, cycleStart);
 
         UsageStatsDto stats = new UsageStatsDto();
         stats.setMaxUsers(plan.getMaxUser());
@@ -214,5 +233,23 @@ public class PlanLimitEnforcementServiceImpl implements PlanLimitEnforcementServ
         stats.setUsedAiQuotaThisMonth(usedAiQuota);
 
         return stats;
+    }
+
+    /**
+     * Tính mốc bắt đầu chu kỳ tính quota AI (1 tháng) dựa trên ngày bắt đầu gói (startAt)
+     * thay vì mùng 1 dương lịch, hoạt động chính xác cho cả gói 1 tháng lẫn gói 12 tháng.
+     */
+    private LocalDateTime getCurrentBillingCycleStart(Long companyId) {
+        LocalDateTime now = LocalDateTime.now();
+        Subscription sub = subscriptionRepository.findFirstByCompanyIdAndStatusOrderByEndAtDesc(companyId, "ACTIVE")
+                .or(() -> subscriptionRepository.findFirstByCompanyIdOrderByCreatedAtDesc(companyId))
+                .orElse(null);
+
+        if (sub == null || sub.getStartAt() == null || sub.getStartAt().isAfter(now)) {
+            return LocalDate.now().withDayOfMonth(1).atStartOfDay();
+        }
+        // elapsedMonths Số tháng đã qua tròn xuống
+        long elapsedMonths = ChronoUnit.MONTHS.between(sub.getStartAt(), now);
+        return sub.getStartAt().plusMonths(Math.max(0L, elapsedMonths));
     }
 }

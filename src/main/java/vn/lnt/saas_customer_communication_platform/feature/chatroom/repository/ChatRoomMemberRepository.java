@@ -8,6 +8,7 @@ import vn.lnt.saas_customer_communication_platform.feature.chatroom.entity.ChatR
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, Long> {
 
@@ -25,5 +26,9 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     boolean existsByChatRoomIdAndUserId(Long chatRoomId, Long userId);
 
     Optional<ChatRoomMember> findByChatRoomIdAndUserId(Long chatRoomId, Long userId);
+
+    @Query("SELECT m.userId FROM ChatRoomMember m WHERE m.chatRoom.id = :chatRoomId AND m.userId IN :userIds")
+    Set<Long> findExistingUserIdsInChatRoom(@Param("chatRoomId") Long chatRoomId,
+                                            @Param("userIds") Collection<Long> userIds);
 }
 

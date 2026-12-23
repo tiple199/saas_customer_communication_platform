@@ -16,8 +16,6 @@ import vn.lnt.saas_customer_communication_platform.exception.ResourceNotFoundExc
 import vn.lnt.saas_customer_communication_platform.feature.auth.entity.User;
 import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserRepository;
 import vn.lnt.saas_customer_communication_platform.feature.channel.entity.Channel;
-import vn.lnt.saas_customer_communication_platform.feature.channel.entity.ChannelStatus;
-import vn.lnt.saas_customer_communication_platform.feature.channel.repository.ChannelRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.Company;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMember;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberStatus;
@@ -26,7 +24,6 @@ import vn.lnt.saas_customer_communication_platform.feature.company.repository.Co
 import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.ConversationMessageResponse;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.ConversationResolutionResult;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.ConversationResponse;
-import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.CreateConversationRequest;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.RestoreConversationResponse;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.SendConversationMessageRequest;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.dto.StaffHandoffNotificationResponse;
@@ -37,7 +34,6 @@ import vn.lnt.saas_customer_communication_platform.feature.conversation.entity.H
 import vn.lnt.saas_customer_communication_platform.feature.conversation.entity.Visitor;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.repository.ConversationMessageRepository;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.repository.ConversationRepository;
-import vn.lnt.saas_customer_communication_platform.feature.conversation.repository.VisitorRepository;
 import vn.lnt.saas_customer_communication_platform.feature.conversation.service.ConversationService;
 import vn.lnt.saas_customer_communication_platform.feature.knowledgebase.dto.RagContextResponse;
 import vn.lnt.saas_customer_communication_platform.feature.knowledgebase.llm.LlmService;
@@ -45,6 +41,8 @@ import vn.lnt.saas_customer_communication_platform.feature.knowledgebase.service
 import vn.lnt.saas_customer_communication_platform.feature.subscription.service.PlanLimitEnforcementService;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -57,8 +55,6 @@ public class ConversationServiceImpl implements ConversationService {
 
     private final ConversationRepository conversationRepository;
     private final ConversationMessageRepository conversationMessageRepository;
-    private final ChannelRepository channelRepository;
-    private final VisitorRepository visitorRepository;
     private final UserRepository userRepository;
     private final CompanyMemberRepository companyMemberRepository;
     private final CompanyRepository companyRepository;
@@ -68,20 +64,16 @@ public class ConversationServiceImpl implements ConversationService {
     private final PlanLimitEnforcementService planLimitEnforcementService;
 
     public ConversationServiceImpl(ConversationRepository conversationRepository,
-                                   ConversationMessageRepository conversationMessageRepository,
-                                   ChannelRepository channelRepository,
-                                   VisitorRepository visitorRepository,
-                                   UserRepository userRepository,
-                                   CompanyMemberRepository companyMemberRepository,
-                                   CompanyRepository companyRepository,
-                                   SimpMessagingTemplate messagingTemplate,
-                                   RagContextService ragContextService,
-                                   LlmService llmService,
-                                   PlanLimitEnforcementService planLimitEnforcementService) {
+            ConversationMessageRepository conversationMessageRepository,
+            UserRepository userRepository,
+            CompanyMemberRepository companyMemberRepository,
+            CompanyRepository companyRepository,
+            SimpMessagingTemplate messagingTemplate,
+            RagContextService ragContextService,
+            LlmService llmService,
+            PlanLimitEnforcementService planLimitEnforcementService) {
         this.conversationRepository = conversationRepository;
         this.conversationMessageRepository = conversationMessageRepository;
-        this.channelRepository = channelRepository;
-        this.visitorRepository = visitorRepository;
         this.userRepository = userRepository;
         this.companyMemberRepository = companyMemberRepository;
         this.companyRepository = companyRepository;
@@ -91,18 +83,13 @@ public class ConversationServiceImpl implements ConversationService {
         this.planLimitEnforcementService = planLimitEnforcementService;
     }
 
-    @Override
-    @Transactional
-    public Conversation createConversation(Channel channel, Visitor visitor) {
-        validateChannelAndVisitor(channel, visitor);
-
+    private Conversation createConversation(Channel channel, Visitor visitor) {
         Conversation conversation = new Conversation();
         conversation.setChannel(channel);
         conversation.setVisitor(visitor);
         conversation.setStatus(ConversationStatus.OPEN);
         conversation.setHandlingMode(
-                Boolean.TRUE.equals(channel.getAiEnabled()) ? HandlingMode.AI : HandlingMode.HUMAN
-        );
+                Boolean.TRUE.equals(channel.getAiEnabled()) ? HandlingMode.AI : HandlingMode.HUMAN);
 
         Conversation saved = conversationRepository.save(conversation);
         broadcastConversationUpdate(saved);
@@ -118,8 +105,7 @@ public class ConversationServiceImpl implements ConversationService {
                 .findFirstByVisitorIdAndChannelIdAndStatusOrderByIdDesc(
                         visitor.getId(),
                         channel.getId(),
-                        ConversationStatus.OPEN
-                );
+                        ConversationStatus.OPEN);
 
         if (activeOpt.isPresent()) {
             Conversation activeConv = syncConversationHandlingModeWithChannel(activeOpt.get(), channel);
@@ -148,7 +134,8 @@ public class ConversationServiceImpl implements ConversationService {
             return new RestoreConversationResponse(null, List.of());
         }
 
-        // Nếu cuộc hội thoại ở trạng thái RESOLVED, mở lại thành OPEN khi khách khôi phục phiên
+        // Nếu cuộc hội thoại ở trạng thái RESOLVED, mở lại thành OPEN khi khách khôi
+        // phục phiên
         if (conversation.getStatus() == ConversationStatus.RESOLVED) {
             conversation.setStatus(ConversationStatus.OPEN);
             conversation.setResolvedAt(null);
@@ -167,11 +154,9 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional
-    public ConversationMessageResponse sendVisitorMessage(Channel channel, Visitor visitor, String content, String messageType) {
+    public ConversationMessageResponse sendVisitorMessage(Channel channel, Visitor visitor, String content,
+            String messageType) {
         validateChannelAndVisitor(channel, visitor);
-        if (content == null || content.isBlank()) {
-            throw new InvalidOperationException("Nội dung tin nhắn không được để trống");
-        }
 
         Optional<Conversation> latestOpt = conversationRepository
                 .findFirstByVisitorIdAndChannelIdOrderByIdDesc(visitor.getId(), channel.getId());
@@ -188,10 +173,6 @@ public class ConversationServiceImpl implements ConversationService {
                     conversation.setAssigneeId(null);
                     conversation.setHandlingMode(HandlingMode.AI);
                 }
-            } else if (conversation.getStatus() != ConversationStatus.OPEN
-                    && conversation.getStatus() != ConversationStatus.PENDING) {
-                conversation.setStatus(ConversationStatus.OPEN);
-                conversation.setResolvedAt(null);
             }
             applyChannelAiModeIfUnassigned(conversation, channel);
             conversation.setUpdatedAt(LocalDateTime.now());
@@ -204,18 +185,19 @@ public class ConversationServiceImpl implements ConversationService {
                 "VISITOR",
                 visitor.getId(),
                 content,
-                messageType
-        );
+                messageType);
 
-        // AI tự động nhận message & phản hồi nếu Channel bật AI, hội thoại đang ở chế độ AI và chưa có Human takeover (assigneeId == null)
+        // AI tự động nhận message & phản hồi nếu Channel bật AI, hội thoại đang ở chế
+        // độ AI và chưa có Human takeover (assigneeId == null)
         if (Boolean.TRUE.equals(channel.getAiEnabled())
                 && conversation.getHandlingMode() == HandlingMode.AI
                 && conversation.getAssigneeId() == null) {
-            Long targetCompanyId = (channel.getCompany() != null) ? channel.getCompany().getId() : null;
+            Long targetCompanyId = channel.getCompany().getId();
             Long targetConversationId = conversation.getId();
             String visitorQuery = content.trim();
 
-            log.info("[AI Auto-Receive] Đã nhận tin nhắn từ khách hàng (visitorId={}) tại hội thoại #{}: \"{}\". Đang kích hoạt AI trả lời ngầm...",
+            log.info(
+                    "[AI Auto-Receive] Đã nhận tin nhắn từ khách hàng (visitorId={}) tại hội thoại #{}: \"{}\". Đang kích hoạt AI trả lời ngầm...",
                     visitor.getId(), targetConversationId, visitorQuery);
             CompletableFuture.runAsync(() -> {
                 try {
@@ -240,12 +222,11 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     private boolean applyChannelAiModeIfUnassigned(Conversation conversation, Channel channel) {
-        if (conversation == null || channel == null) {
-            return false;
-        }
         boolean aiEnabled = Boolean.TRUE.equals(channel.getAiEnabled());
-        // Nếu đã có nhân viên phụ trách (Human takeover) hoặc Channel tắt AI -> bắt buộc ở chế độ HUMAN
-        // Không tự động ghi đè HUMAN -> AI trên hội thoại đang mở để giữ trạng thái Human Handoff / Takeover
+        // Nếu đã có nhân viên phụ trách (Human takeover) hoặc Channel tắt AI -> bắt
+        // buộc ở chế độ HUMAN
+        // Không tự động ghi đè HUMAN -> AI trên hội thoại đang mở để giữ trạng thái
+        // Human Handoff / Takeover
         if ((!aiEnabled || conversation.getAssigneeId() != null) && conversation.getHandlingMode() == HandlingMode.AI) {
             conversation.setHandlingMode(HandlingMode.HUMAN);
             return true;
@@ -264,9 +245,12 @@ public class ConversationServiceImpl implements ConversationService {
         }
         Conversation conversation = convOpt.get();
 
-        // Kiểm tra xem hội thoại có còn ở chế độ AI và chưa có nhân viên phụ trách không
+        // Kiểm tra xem hội thoại có còn ở chế độ AI và chưa có nhân viên phụ trách
+        // không
         if (conversation.getHandlingMode() != HandlingMode.AI || conversation.getAssigneeId() != null) {
-            log.info("[AI Auto-Receive] Hội thoại #{} đã chuyển sang chế độ Human hoặc có người phụ trách, dừng AI auto-reply.", conversationId);
+            log.info(
+                    "[AI Auto-Receive] Hội thoại #{} đã chuyển sang chế độ Human hoặc có người phụ trách, dừng AI auto-reply.",
+                    conversationId);
             return;
         }
 
@@ -276,9 +260,11 @@ public class ConversationServiceImpl implements ConversationService {
         }
         Company company = compOpt.get();
 
-        // 0. Enforce Plan Limits: Kiểm tra tính năng AI và hạn mức lượt gọi AI trong tháng của công ty
+        // 0. Enforce Plan Limits: Kiểm tra tính năng AI và hạn mức lượt gọi AI trong
+        // tháng của công ty
         if (!planLimitEnforcementService.isAiQuotaAvailable(companyId)) {
-            log.warn("[AI Auto-Receive] Công ty #{} không có quyền AI hoặc đã dùng hết hạn mức AI Quota trong tháng. Tự động chuyển hội thoại #{} sang HUMAN.",
+            log.warn(
+                    "[AI Auto-Receive] Công ty #{} không có quyền AI hoặc đã dùng hết hạn mức AI Quota trong tháng. Tự động chuyển hội thoại #{} sang HUMAN.",
                     companyId, conversationId);
             saveConversationMessage(
                     company,
@@ -286,25 +272,25 @@ public class ConversationServiceImpl implements ConversationService {
                     "AI",
                     null,
                     "Cuộc hội thoại đã được chuyển tiếp đến đội ngũ tư vấn viên để phục vụ bạn chu đáo hơn. Xin vui lòng đợi trong giây lát!",
-                    "TEXT"
-            );
+                    "TEXT");
             performAiToHumanHandoff(conversation, userQuery, "AI_QUOTA_EXCEEDED_OR_DISABLED");
             return;
         }
 
         try {
-            // 1. SCRUM-74: Xây dựng Context RAG từ câu hỏi của khách hàng + tài liệu Knowledge Base của công ty
+            // 1. SCRUM-74: Xây dựng Context RAG từ câu hỏi của khách hàng + tài liệu
+            // Knowledge Base của công ty
             RagContextResponse context = ragContextService.buildContextForCompany(
                     companyId,
                     null, // Tự động tìm kiếm trên toàn bộ tài liệu READY của công ty
                     conversationId,
                     userQuery,
                     5,
-                    0.35
-            );
+                    0.35);
 
             int matchedCount = context.getMatchedChunks() != null ? context.getMatchedChunks().size() : 0;
-            log.info("[RAG Answer] Đã xây dựng RAG Context cho hội thoại #{} (khớp {} đoạn tài liệu, hasRelevantKnowledge={})",
+            log.info(
+                    "[RAG Answer] Đã xây dựng RAG Context cho hội thoại #{} (khớp {} đoạn tài liệu, hasRelevantKnowledge={})",
                     conversationId, matchedCount, context.isHasRelevantKnowledge());
 
             // 2. SCRUM-75 & SCRUM-76: Gọi LLM để sinh câu trả lời từ RAG Context
@@ -313,7 +299,8 @@ public class ConversationServiceImpl implements ConversationService {
             // 3. Xác định xem AI có đủ Context để trả lời câu hỏi này không
             boolean insufficientContext = ragContextService.isInsufficientContext(context, aiAnswer);
 
-            // 4. SCRUM-77: Lưu câu trả lời của AI vào ConversationMessage (senderType = "AI") và phát realtime WebSocket
+            // 4. SCRUM-77: Lưu câu trả lời của AI vào ConversationMessage (senderType =
+            // "AI") và phát realtime WebSocket
             if (aiAnswer != null && !aiAnswer.isBlank()) {
                 conversation.setUpdatedAt(LocalDateTime.now());
                 conversationRepository.save(conversation);
@@ -323,17 +310,18 @@ public class ConversationServiceImpl implements ConversationService {
                         "AI",
                         null,
                         aiAnswer,
-                        "TEXT"
-                );
+                        "TEXT");
                 log.info("[RAG Answer] AI đã gửi câu trả lời tự động cho hội thoại #{}", conversation.getId());
             }
 
-            // 5. HUMAN HANDOFF: Nếu AI không đủ context hoặc khách yêu cầu gặp nhân viên -> Tự động chuyển sang HUMAN
+            // 5. HUMAN HANDOFF: Nếu AI không đủ context hoặc khách yêu cầu gặp nhân viên ->
+            // Tự động chuyển sang HUMAN
             if (insufficientContext) {
                 performAiToHumanHandoff(conversation, userQuery, context.getInsufficientReason());
             }
         } catch (Exception ex) {
-            log.error("[RAG AutoReply] Lỗi khi AI tự động phản hồi cuộc hội thoại {}: {}", conversationId, ex.getMessage());
+            log.error("[RAG AutoReply] Lỗi khi AI tự động phản hồi cuộc hội thoại {}: {}", conversationId,
+                    ex.getMessage());
             try {
                 saveConversationMessage(
                         company,
@@ -341,8 +329,7 @@ public class ConversationServiceImpl implements ConversationService {
                         "AI",
                         null,
                         "Xin lỗi bạn, hiện tại trợ lý AI đang tạm thời gián đoạn kết nối. Tôi đã chuyển cuộc trò chuyện này sang cho nhân viên tư vấn hỗ trợ bạn ngay nhé!",
-                        "TEXT"
-                );
+                        "TEXT");
             } catch (Exception ignored) {
             }
             performAiToHumanHandoff(conversation, userQuery, "AI_EXECUTION_ERROR");
@@ -350,9 +337,6 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     private void performAiToHumanHandoff(Conversation conversation, String userQuery, String reason) {
-        if (conversation == null) {
-            return;
-        }
         try {
             conversation.setHandlingMode(HandlingMode.HUMAN);
             if (conversation.getAssigneeId() == null) {
@@ -362,7 +346,8 @@ public class ConversationServiceImpl implements ConversationService {
             Conversation saved = conversationRepository.save(conversation);
             broadcastConversationUpdate(saved);
             broadcastStaffHandoffNotification(saved, userQuery, reason);
-            log.info("[Human Handoff] Đã tự động chuyển hội thoại #{} từ AI sang HUMAN và gửi thông báo cho Staff (status={}, reason={})",
+            log.info(
+                    "[Human Handoff] Đã tự động chuyển hội thoại #{} từ AI sang HUMAN và gửi thông báo cho Staff (status={}, reason={})",
                     saved.getId(), saved.getStatus(), reason);
         } catch (Exception ex) {
             log.error("[Human Handoff] Lỗi khi chuyển giao hội thoại #{}: {}", conversation.getId(), ex.getMessage());
@@ -371,15 +356,14 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional
-    public ConversationMessageResponse sendStaffMessage(String currentUserEmail, Long companyId, Long conversationId,
-                                                        SendConversationMessageRequest request) {
+    public ConversationMessageResponse sendStaffMessage(String currentUserEmail, Long conversationId,
+            SendConversationMessageRequest request) {
         if (request == null || request.getContent() == null || request.getContent().isBlank()) {
             throw new InvalidOperationException("Nội dung tin nhắn không được để trống");
         }
 
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         Conversation conversation = conversationRepository.findByIdAndChannelCompanyId(conversationId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation", "id", conversationId));
@@ -393,7 +377,8 @@ public class ConversationServiceImpl implements ConversationService {
             conversation.setResolvedAt(null);
         }
 
-        // Tự động gán nhân viên đang trả lời nếu cuộc hội thoại chưa có người phụ trách và chuyển sang HUMAN
+        // Tự động gán nhân viên đang trả lời nếu cuộc hội thoại chưa có người phụ trách
+        // và chuyển sang HUMAN
         if (conversation.getAssigneeId() == null) {
             conversation.setAssigneeId(currentUser.getId());
         }
@@ -408,13 +393,12 @@ public class ConversationServiceImpl implements ConversationService {
                 "STAFF",
                 currentUser.getId(),
                 request.getContent(),
-                request.getMessageType()
-        );
+                request.getMessageType());
     }
 
     private ConversationMessageResponse saveConversationMessage(Company company, Conversation conversation,
-                                                                String senderType, Long senderId,
-                                                                String content, String messageType) {
+            String senderType, Long senderId,
+            String content, String messageType) {
         String normalizedType = (messageType == null || messageType.isBlank())
                 ? "TEXT"
                 : messageType.trim().toUpperCase();
@@ -430,44 +414,38 @@ public class ConversationServiceImpl implements ConversationService {
         ConversationMessage savedMessage = conversationMessageRepository.save(message);
         ConversationMessageResponse response = ConversationMessageResponse.fromEntity(savedMessage);
 
-        // Phát realtime tin nhắn tới cả Customer (Widget) và Staff đang mở cuộc hội thoại này
+        // Phát realtime tin nhắn tới cả Customer (Widget) và Staff đang mở cuộc hội
+        // thoại này
         try {
             messagingTemplate.convertAndSend("/topic/conversations/" + conversation.getId(), response);
         } catch (Exception ignored) {
         }
 
-        // Phát realtime cập nhật cuộc hội thoại tới danh sách Hộp thư của Staff trong công ty
+        // Phát realtime cập nhật cuộc hội thoại tới danh sách Hộp thư của Staff trong
+        // công ty
         broadcastConversationUpdate(conversation);
 
         return response;
     }
 
     private void broadcastConversationUpdate(Conversation conversation) {
-        if (conversation == null) {
-            return;
-        }
         try {
             ConversationResponse convResp = ConversationResponse.fromEntity(conversation);
             if (convResp.getCompanyId() != null) {
                 messagingTemplate.convertAndSend(
                         "/topic/companies/" + convResp.getCompanyId() + "/conversations",
-                        convResp
-                );
+                        convResp);
             }
             if (convResp.getId() != null) {
                 messagingTemplate.convertAndSend(
                         "/topic/conversations/" + convResp.getId() + "/status",
-                        convResp
-                );
+                        convResp);
             }
         } catch (Exception ignored) {
         }
     }
 
     private void broadcastStaffHandoffNotification(Conversation conversation, String userQuery, String reason) {
-        if (conversation == null) {
-            return;
-        }
         try {
             ConversationResponse convResp = ConversationResponse.fromEntity(conversation);
             if (convResp.getCompanyId() == null) {
@@ -482,9 +460,11 @@ public class ConversationServiceImpl implements ConversationService {
 
             String notificationMessage;
             if ("CUSTOMER_REQUESTED_HUMAN_HANDOFF".equals(reason)) {
-                notificationMessage = visitorDisplayName + " (kênh " + channelDisplayName + ") yêu cầu gặp nhân viên hỗ trợ trực tiếp.";
+                notificationMessage = visitorDisplayName + " (kênh " + channelDisplayName
+                        + ") yêu cầu gặp nhân viên hỗ trợ trực tiếp.";
             } else {
-                notificationMessage = "AI không đủ thông tin trả lời " + visitorDisplayName + " (kênh " + channelDisplayName + "). Đã chuyển sang chế độ chờ nhân viên hỗ trợ.";
+                notificationMessage = "AI không đủ thông tin trả lời " + visitorDisplayName + " (kênh "
+                        + channelDisplayName + "). Đã chuyển sang chế độ chờ nhân viên hỗ trợ.";
             }
 
             StaffHandoffNotificationResponse payload = new StaffHandoffNotificationResponse(
@@ -498,13 +478,11 @@ public class ConversationServiceImpl implements ConversationService {
                     userQuery,
                     reason,
                     notificationMessage,
-                    LocalDateTime.now()
-            );
+                    LocalDateTime.now());
 
             messagingTemplate.convertAndSend(
                     "/topic/companies/" + convResp.getCompanyId() + "/notifications",
-                    payload
-            );
+                    payload);
         } catch (Exception ex) {
             log.warn("[Human Handoff] Không thể gửi WebSocket thông báo Staff cho hội thoại #{}: {}",
                     conversation.getId(), ex.getMessage());
@@ -513,10 +491,8 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional
-    public RestoreConversationResponse restoreConversationById(String currentUserEmail, Long companyId, Long conversationId) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+    public RestoreConversationResponse restoreConversationById(Long conversationId) {
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         Conversation conversation = conversationRepository.findByIdAndChannelCompanyId(conversationId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation", "id", conversationId));
@@ -534,10 +510,8 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ConversationMessageResponse> getMessagesByConversationId(String currentUserEmail, Long companyId, Long conversationId) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+    public List<ConversationMessageResponse> getMessagesByConversationId(Long conversationId) {
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         Conversation conversation = conversationRepository.findByIdAndChannelCompanyId(conversationId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation", "id", conversationId));
@@ -547,16 +521,20 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional
-    public ConversationResponse assignStaff(String currentUserEmail, Long companyId, Long conversationId, Long assigneeId) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+    public ConversationResponse assignStaff(String currentUserEmail, Long conversationId,
+            Long assigneeId) {
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         Conversation conversation = conversationRepository.findByIdAndChannelCompanyId(conversationId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation", "id", conversationId));
 
-        Long targetAssigneeId = (assigneeId != null) ? assigneeId : currentUser.getId();
-        validateActiveCompanyMember(targetAssigneeId, targetCompanyId);
+        Long targetAssigneeId;
+        if (assigneeId != null) {
+            targetAssigneeId = assigneeId;
+            validateActiveCompanyMember(targetAssigneeId, targetCompanyId);
+        } else {
+            targetAssigneeId = getUserByEmail(currentUserEmail).getId();
+        }
 
         conversation.setAssigneeId(targetAssigneeId);
         conversation.setHandlingMode(HandlingMode.HUMAN);
@@ -571,15 +549,12 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional
-    public ConversationResponse updateConversationStatus(String currentUserEmail, Long companyId,
-                                                         Long conversationId, ConversationStatus status) {
+    public ConversationResponse updateConversationStatus(Long conversationId, ConversationStatus status) {
         if (status == null) {
             throw new InvalidOperationException("Trạng thái cuộc hội thoại không được để trống");
         }
 
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         Conversation conversation = conversationRepository.findByIdAndChannelCompanyId(conversationId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation", "id", conversationId));
@@ -600,15 +575,14 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional
-    public ConversationResponse updateHandlingMode(String currentUserEmail, Long companyId,
-                                                   Long conversationId, HandlingMode handlingMode) {
+    public ConversationResponse updateHandlingMode(String currentUserEmail,
+            Long conversationId, HandlingMode handlingMode) {
         if (handlingMode == null) {
             throw new InvalidOperationException("Chế độ xử lý (handlingMode) không được để trống");
         }
 
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         Conversation conversation = conversationRepository.findByIdAndChannelCompanyId(conversationId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation", "id", conversationId));
@@ -620,7 +594,8 @@ public class ConversationServiceImpl implements ConversationService {
         if (handlingMode == HandlingMode.AI) {
             Channel channel = conversation.getChannel();
             if (channel == null || !Boolean.TRUE.equals(channel.getAiEnabled())) {
-                throw new InvalidOperationException("Kênh kết nối này chưa bật AI. Vui lòng bật AI trên kênh trước khi chuyển sang chế độ AI.");
+                throw new InvalidOperationException(
+                        "Kênh kết nối này chưa bật AI. Vui lòng bật AI trên kênh trước khi chuyển sang chế độ AI.");
             }
             conversation.setHandlingMode(HandlingMode.AI);
             conversation.setAssigneeId(null);
@@ -645,39 +620,18 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     private List<ConversationMessageResponse> getConversationMessages(Long conversationId) {
-        return conversationMessageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId)
-                .stream()
+        List<ConversationMessage> recentMessages = new ArrayList<>(
+                conversationMessageRepository.findTop30ByConversationIdOrderByCreatedAtDescIdDesc(conversationId));
+        Collections.reverse(recentMessages);
+        return recentMessages.stream()
                 .map(ConversationMessageResponse::fromEntity)
                 .collect(Collectors.toList());
     }
 
     @Override
-    @Transactional
-    public ConversationResponse createConversationForCompany(String currentUserEmail, Long companyId, CreateConversationRequest request) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
-
-        Channel channel = channelRepository.findByIdAndCompanyId(request.getChannelId(), targetCompanyId)
-                .orElseThrow(() -> new ResourceNotFoundException("Channel", "id", request.getChannelId()));
-
-        if (channel.getStatus() != ChannelStatus.ACTIVE) {
-            throw new InvalidOperationException("Kênh kết nối hiện không hoạt động");
-        }
-
-        Visitor visitor = visitorRepository.findByIdAndCompanyId(request.getVisitorId(), targetCompanyId)
-                .orElseThrow(() -> new ResourceNotFoundException("Visitor", "id", request.getVisitorId()));
-
-        ConversationResolutionResult result = getOrCreateActiveConversation(channel, visitor);
-        return ConversationResponse.fromEntity(result.getConversation());
-    }
-
-    @Override
     @Transactional(readOnly = true)
-    public ConversationResponse getConversationById(String currentUserEmail, Long companyId, Long conversationId) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+    public ConversationResponse getConversationById(Long conversationId) {
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         Conversation conversation = conversationRepository.findByIdAndChannelCompanyId(conversationId, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation", "id", conversationId));
@@ -687,24 +641,9 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ConversationResponse> getConversations(String currentUserEmail, Long companyId) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
-
-        return conversationRepository.findByChannelCompanyId(targetCompanyId)
-                .stream()
-                .map(ConversationResponse::fromEntity)
-                .collect(Collectors.toList());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public PageResponse<ConversationResponse> getConversationsPaged(String currentUserEmail, Long companyId,
-                                                                    ConversationStatus status, Pageable pageable) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+    public PageResponse<ConversationResponse> getConversationsPaged(
+            ConversationStatus status, Pageable pageable) {
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         int validPage = Math.max(pageable.getPageNumber(), 0);
         int validSize = pageable.getPageSize() <= 0 ? 20 : Math.min(pageable.getPageSize(), 100);
@@ -725,8 +664,7 @@ public class ConversationServiceImpl implements ConversationService {
                 page.getNumber(),
                 page.getSize(),
                 page.getTotalElements(),
-                page.getTotalPages()
-        );
+                page.getTotalPages());
     }
 
     private void validateChannelAndVisitor(Channel channel, Visitor visitor) {
@@ -747,8 +685,8 @@ public class ConversationServiceImpl implements ConversationService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
     }
 
-    private Long resolveTargetCompanyId(Long companyId) {
-        Long targetCompanyId = companyId != null ? companyId : TenantContext.getTenantId();
+    private Long getCurrentTenantIdOrThrow() {
+        Long targetCompanyId = TenantContext.getTenantId();
         if (targetCompanyId == null) {
             throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
         }

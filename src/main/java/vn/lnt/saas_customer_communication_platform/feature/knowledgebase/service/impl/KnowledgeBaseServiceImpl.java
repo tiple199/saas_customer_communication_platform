@@ -29,6 +29,7 @@ import vn.lnt.saas_customer_communication_platform.feature.knowledgebase.reposit
 import vn.lnt.saas_customer_communication_platform.feature.knowledgebase.repository.DocumentRepository;
 import vn.lnt.saas_customer_communication_platform.feature.knowledgebase.repository.KnowledgeBaseRepository;
 import vn.lnt.saas_customer_communication_platform.feature.knowledgebase.service.KnowledgeBaseService;
+import vn.lnt.saas_customer_communication_platform.feature.subscription.service.PlanLimitEnforcementService;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -43,6 +44,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     private final CompanyRepository companyRepository;
     private final CompanyMemberRepository companyMemberRepository;
     private final ChannelRepository channelRepository;
+    private final PlanLimitEnforcementService planLimitEnforcementService;
 
     public KnowledgeBaseServiceImpl(KnowledgeBaseRepository knowledgeBaseRepository,
                                     DocumentRepository documentRepository,
@@ -50,7 +52,8 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
                                     UserRepository userRepository,
                                     CompanyRepository companyRepository,
                                     CompanyMemberRepository companyMemberRepository,
-                                    ChannelRepository channelRepository) {
+                                    ChannelRepository channelRepository,
+                                    PlanLimitEnforcementService planLimitEnforcementService) {
         this.knowledgeBaseRepository = knowledgeBaseRepository;
         this.documentRepository = documentRepository;
         this.documentChunkRepository = documentChunkRepository;
@@ -58,17 +61,21 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         this.companyRepository = companyRepository;
         this.companyMemberRepository = companyMemberRepository;
         this.channelRepository = channelRepository;
+        this.planLimitEnforcementService = planLimitEnforcementService;
     }
 
     @Override
     @Transactional
-    public KnowledgeBaseResponse createKnowledgeBase(String currentUserEmail, Long companyId, CreateKnowledgeBaseRequest request) {
+    public KnowledgeBaseResponse createKnowledgeBase(String currentUserEmail, CreateKnowledgeBaseRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
         Company company = getCompanyByIdOrThrow(targetCompanyId);
 
         // Chỉ OWNER hoặc ADMIN mới có quyền tạo Cơ sở tri thức
         validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền tạo cơ sở tri thức");
+
+        // Chỉ gói cước có hỗ trợ AI mới được tạo Cơ sở tri thức
+        planLimitEnforcementService.validateCanUseKnowledgeBase(targetCompanyId);
 
         String trimmedName = request.getName().trim();
         if (knowledgeBaseRepository.existsByCompanyIdAndName(targetCompanyId, trimmedName)) {
@@ -86,27 +93,8 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<KnowledgeBaseResponse> getKnowledgeBases(String currentUserEmail, Long companyId) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
-
-        List<KnowledgeBase> list = knowledgeBaseRepository.findByCompanyIdOrderByCreatedAtDesc(targetCompanyId);
-        return list.stream()
-                .map(kb -> {
-                    long docCount = documentRepository.countByKnowledgeBaseId(kb.getId());
-                    return KnowledgeBaseResponse.fromEntity(kb, docCount);
-                })
-                .collect(Collectors.toList());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public PageResponse<KnowledgeBaseResponse> getKnowledgeBasesPaged(String currentUserEmail, Long companyId,
-                                                                      String search, Pageable pageable) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+    public PageResponse<KnowledgeBaseResponse> getKnowledgeBasesPaged(String search, Pageable pageable) {
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         int validPage = Math.max(pageable.getPageNumber(), 0);
         int validSize = pageable.getPageSize() <= 0 ? 20 : Math.min(pageable.getPageSize(), 100);
@@ -138,10 +126,8 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     @Override
     @Transactional(readOnly = true)
-    public KnowledgeBaseResponse getKnowledgeBaseById(String currentUserEmail, Long companyId, Long id) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+    public KnowledgeBaseResponse getKnowledgeBaseById(Long id) {
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         KnowledgeBase kb = knowledgeBaseRepository.findByIdAndCompanyId(id, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("KnowledgeBase", "id", id));
@@ -152,9 +138,9 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     @Override
     @Transactional
-    public KnowledgeBaseResponse updateKnowledgeBase(String currentUserEmail, Long companyId, Long id, UpdateKnowledgeBaseRequest request) {
+    public KnowledgeBaseResponse updateKnowledgeBase(String currentUserEmail, Long id, UpdateKnowledgeBaseRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
         validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền cập nhật cơ sở tri thức");
 
         KnowledgeBase kb = knowledgeBaseRepository.findByIdAndCompanyId(id, targetCompanyId)
@@ -175,9 +161,9 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     @Override
     @Transactional
-    public void deleteKnowledgeBase(String currentUserEmail, Long companyId, Long id) {
+    public void deleteKnowledgeBase(String currentUserEmail, Long id) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
         validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId, "Chỉ quản trị viên hoặc chủ công ty mới có quyền xóa cơ sở tri thức");
 
         KnowledgeBase kb = knowledgeBaseRepository.findByIdAndCompanyId(id, targetCompanyId)
@@ -216,21 +202,12 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
     }
 
-    private Long resolveTargetCompanyId(Long companyId) {
-        Long targetCompanyId = companyId != null ? companyId : TenantContext.getTenantId();
+    private Long getCurrentTenantIdOrThrow() {
+        Long targetCompanyId = TenantContext.getTenantId();
         if (targetCompanyId == null) {
             throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
         }
         return targetCompanyId;
-    }
-
-    private void validateActiveCompanyMember(Long userId, Long companyId) {
-        CompanyMember member = companyMemberRepository.findByIdUserIdAndIdCompanyId(userId, companyId)
-                .orElseThrow(() -> new InvalidOperationException("Bạn không phải là thành viên của công ty này"));
-
-        if (member.getStatus() != CompanyMemberStatus.ACTIVE) {
-            throw new InvalidOperationException("Tài khoản của bạn không ở trạng thái hoạt động trong công ty này");
-        }
     }
 
     private void validateActiveAdminOrOwner(Long userId, Long companyId, String actionErrorMessage) {

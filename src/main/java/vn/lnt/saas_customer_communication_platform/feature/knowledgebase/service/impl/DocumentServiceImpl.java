@@ -88,10 +88,10 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     @Transactional
-    public DocumentResponse uploadDocument(String currentUserEmail, Long companyId, Long knowledgeBaseId,
+    public DocumentResponse uploadDocument(String currentUserEmail, Long knowledgeBaseId,
             MultipartFile file) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
         // Khóa bi quan (PESSIMISTIC_WRITE) trên bản ghi Company để chống race condition
         // vượt quá storageLimit
         Company company = companyRepository.findByIdForUpdate(targetCompanyId)
@@ -125,11 +125,9 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<DocumentResponse> getDocumentsByKnowledgeBase(String currentUserEmail, Long companyId,
+    public PageResponse<DocumentResponse> getDocumentsByKnowledgeBase(
             Long knowledgeBaseId, String search, Pageable pageable) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         // Kiểm tra KnowledgeBase có thuộc công ty này không
         knowledgeBaseRepository.findByIdAndCompanyId(knowledgeBaseId, targetCompanyId)
@@ -165,10 +163,8 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     @Transactional(readOnly = true)
-    public DocumentResponse getDocumentById(String currentUserEmail, Long companyId, Long id) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+    public DocumentResponse getDocumentById(Long id) {
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         Document document = documentRepository.findByIdAndCompanyId(id, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document", "id", id));
@@ -179,9 +175,9 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     @Transactional
-    public DocumentResponse processDocument(String currentUserEmail, Long companyId, Long id) {
+    public DocumentResponse processDocument(String currentUserEmail, Long id) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
         validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
                 "Chỉ quản trị viên hoặc chủ công ty mới có quyền xử lý tài liệu");
 
@@ -234,17 +230,6 @@ public class DocumentServiceImpl implements DocumentService {
             documentRepository.save(document);
             throw new InvalidOperationException("Lỗi khi xử lý bóc tách tài liệu: " + ex.getMessage());
         }
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<DocumentChunkSearchResult> searchSimilarChunks(String currentUserEmail, Long companyId,
-            Long knowledgeBaseId, String query, int topK, double minScore) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
-
-        return retrieveSimilarChunksByCompany(targetCompanyId, knowledgeBaseId, query, topK, minScore);
     }
 
     @Override
@@ -337,10 +322,8 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     @Transactional(readOnly = true)
-    public DocumentPreviewResponse getDocumentPreview(String currentUserEmail, Long companyId, Long id) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+    public DocumentPreviewResponse getDocumentPreview(Long id) {
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         Document document = documentRepository.findByIdAndCompanyId(id, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document", "id", id));
@@ -407,10 +390,8 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     @Transactional(readOnly = true)
-    public Resource downloadDocument(String currentUserEmail, Long companyId, Long id) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+    public Resource downloadDocument(Long id) {
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         Document document = documentRepository.findByIdAndCompanyId(id, targetCompanyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document", "id", id));
@@ -423,9 +404,9 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     @Transactional
-    public void deleteDocument(String currentUserEmail, Long companyId, Long id) {
+    public void deleteDocument(String currentUserEmail, Long id) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
         validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
                 "Chỉ quản trị viên hoặc chủ công ty mới có quyền xóa tài liệu");
 
@@ -446,13 +427,13 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     @Transactional
-    public void deleteDocumentsBatch(String currentUserEmail, Long companyId, List<Long> documentIds) {
+    public void deleteDocumentsBatch(String currentUserEmail, List<Long> documentIds) {
         if (documentIds == null || documentIds.isEmpty()) {
             return;
         }
 
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
         validateActiveAdminOrOwner(currentUser.getId(), targetCompanyId,
                 "Chỉ quản trị viên hoặc chủ công ty mới có quyền xóa tài liệu");
 
@@ -472,21 +453,12 @@ public class DocumentServiceImpl implements DocumentService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
     }
 
-    private Long resolveTargetCompanyId(Long companyId) {
-        Long targetCompanyId = companyId != null ? companyId : TenantContext.getTenantId();
+    private Long getCurrentTenantIdOrThrow() {
+        Long targetCompanyId = TenantContext.getTenantId();
         if (targetCompanyId == null) {
             throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
         }
         return targetCompanyId;
-    }
-
-    private void validateActiveCompanyMember(Long userId, Long companyId) {
-        CompanyMember member = companyMemberRepository.findByIdUserIdAndIdCompanyId(userId, companyId)
-                .orElseThrow(() -> new InvalidOperationException("Bạn không phải là thành viên của công ty này"));
-
-        if (member.getStatus() != CompanyMemberStatus.ACTIVE) {
-            throw new InvalidOperationException("Tài khoản của bạn không ở trạng thái hoạt động trong công ty này");
-        }
     }
 
     private void validateActiveAdminOrOwner(Long userId, Long companyId, String actionErrorMessage) {

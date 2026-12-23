@@ -14,11 +14,12 @@ import java.util.List;
 @Repository
 public interface ConversationMessageRepository extends JpaRepository<ConversationMessage, Long> {
 
-    List<ConversationMessage> findByConversationIdOrderByCreatedAtAsc(Long conversationId);
+    List<ConversationMessage> findTop10ByConversationIdOrderByCreatedAtDescIdDesc(Long conversationId);
+
+    List<ConversationMessage> findTop30ByConversationIdOrderByCreatedAtDescIdDesc(Long conversationId);
 
     Page<ConversationMessage> findByConversationId(Long conversationId, Pageable pageable);
 
     @Query("SELECT COUNT(m) FROM ConversationMessage m WHERE m.company.id = :companyId AND m.senderType = 'AI' AND m.createdAt >= :startDate")
     long countAiMessagesSince(@Param("companyId") Long companyId, @Param("startDate") LocalDateTime startDate);
 }
-

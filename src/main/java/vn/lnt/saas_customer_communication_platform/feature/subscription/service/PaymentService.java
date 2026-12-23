@@ -10,7 +10,7 @@ import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.Paym
 
 public interface PaymentService {
 
-    PaymentOrderResponse createPaymentOrder(String currentUserEmail, Long companyId, CreatePaymentOrderRequest request);
+    PaymentOrderResponse createPaymentOrder(String currentUserEmail, CreatePaymentOrderRequest request);
 
     PaymentResponse confirmPayment(String currentUserEmail, ConfirmPaymentRequest request);
 

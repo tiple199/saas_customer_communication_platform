@@ -11,10 +11,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import vn.lnt.saas_customer_communication_platform.dto.ApiResponse;
 import vn.lnt.saas_customer_communication_platform.dto.PageResponse;
-import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.CreatePlanRequest;
-import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.PlanResponse;
-import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.UpdatePlanRequest;
-import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.UpdatePlanStatusRequest;
+import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.*;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.entity.PlanStatus;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.service.PlanService;
 
@@ -107,62 +104,31 @@ public class PlanController {
     }
 
     @GetMapping("/current-subscription")
-    public ResponseEntity<ApiResponse<vn.lnt.saas_customer_communication_platform.feature.subscription.dto.CompanySubscriptionResponse>> getCompanyCurrentSubscription(
-            @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId) {
+    public ResponseEntity<ApiResponse<CompanySubscriptionResponse>> getCompanyCurrentSubscription(
+            @AuthenticationPrincipal Jwt jwt) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        var response = planService.getCompanyCurrentSubscription(currentUserEmail, companyId);
-        return ResponseEntity.ok(ApiResponse.success("Lấy thông tin gói dịch vụ công ty đang sử dụng thành công", response));
+        CompanySubscriptionResponse response = planService.getCompanyCurrentSubscription(currentUserEmail);
+        return ResponseEntity
+                .ok(ApiResponse.success("Lấy thông tin gói dịch vụ công ty đang sử dụng thành công", response));
     }
 
     @GetMapping("/calculate-upgrade")
-    public ResponseEntity<ApiResponse<vn.lnt.saas_customer_communication_platform.feature.subscription.dto.UpgradeCalculationResponse>> calculateUpgrade(
+    public ResponseEntity<ApiResponse<UpgradeCalculationResponse>> calculateUpgrade(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @RequestParam Long targetPlanId,
             @RequestParam(defaultValue = "1") Integer durationMonths) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        var response = planService.calculateUpgradeAmount(currentUserEmail, companyId, targetPlanId, durationMonths);
+        UpgradeCalculationResponse response = planService.calculateUpgradeAmount(currentUserEmail, targetPlanId,
+                durationMonths);
         return ResponseEntity.ok(ApiResponse.success("Tính toán chi phí nâng cấp thành công", response));
     }
 
-    @PostMapping("/upgrade")
-    public ResponseEntity<ApiResponse<vn.lnt.saas_customer_communication_platform.feature.subscription.dto.UpgradeSubscriptionResponse>> upgradeSubscription(
-            @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
-            @Valid @RequestBody vn.lnt.saas_customer_communication_platform.feature.subscription.dto.UpgradeSubscriptionRequest request) {
-        String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        var response = planService.upgradeCompanySubscription(currentUserEmail, companyId, request);
-        return ResponseEntity.ok(ApiResponse.success(response.getMessage(), response));
-    }
-
     @PostMapping("/downgrade")
-    public ResponseEntity<ApiResponse<vn.lnt.saas_customer_communication_platform.feature.subscription.dto.DowngradeSubscriptionResponse>> requestDowngrade(
+    public ResponseEntity<ApiResponse<DowngradeSubscriptionResponse>> requestDowngrade(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
-            @Valid @RequestBody vn.lnt.saas_customer_communication_platform.feature.subscription.dto.DowngradeSubscriptionRequest request) {
+            @Valid @RequestBody DowngradeSubscriptionRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        var response = planService.requestDowngradeSubscription(currentUserEmail, companyId, request);
+        DowngradeSubscriptionResponse response = planService.requestDowngradeSubscription(currentUserEmail, request);
         return ResponseEntity.ok(ApiResponse.success(response.getMessage(), response));
-    }
-
-    @PostMapping("/renew")
-    public ResponseEntity<ApiResponse<vn.lnt.saas_customer_communication_platform.feature.subscription.dto.RenewSubscriptionResponse>> renewSubscription(
-            @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
-            @Valid @RequestBody vn.lnt.saas_customer_communication_platform.feature.subscription.dto.RenewSubscriptionRequest request) {
-        String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        var response = planService.renewCompanySubscription(currentUserEmail, companyId, request);
-        return ResponseEntity.ok(ApiResponse.success(response.getMessage(), response));
-    }
-
-    @PostMapping("/trigger-expiration-job")
-    public ResponseEntity<ApiResponse<Integer>> triggerExpirationJob(
-            @AuthenticationPrincipal Jwt jwt) {
-        int count = planService.processExpiredSubscriptions();
-        return ResponseEntity.ok(ApiResponse.success(
-                String.format("Đã kích hoạt quét xử lý hết hạn thành công. Tổng số gói cước đã xử lý: %d", count),
-                count));
     }
 }
-

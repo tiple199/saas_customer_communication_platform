@@ -29,10 +29,9 @@ public class ChatRoomController {
     @PostMapping
     public ResponseEntity<ApiResponse<ChatRoomResponse>> createChatRoom(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @Valid @RequestBody CreateChatRoomRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        ChatRoomResponse response = chatRoomService.createChatRoom(currentUserEmail, companyId, request);
+        ChatRoomResponse response = chatRoomService.createChatRoom(currentUserEmail, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Tạo phòng chat thành công", response));
     }
@@ -40,72 +39,65 @@ public class ChatRoomController {
     @PostMapping("/direct/{targetUserId}")
     public ResponseEntity<ApiResponse<ChatRoomResponse>> getOrCreateDirectRoom(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long targetUserId) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        ChatRoomResponse response = chatRoomService.getOrCreateDirectRoom(currentUserEmail, companyId, targetUserId);
+        ChatRoomResponse response = chatRoomService.getOrCreateDirectRoom(currentUserEmail, targetUserId);
         return ResponseEntity.ok(ApiResponse.success("Lấy phòng chat 1-1 thành công", response));
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<ChatRoomResponse>>> getMyChatRooms(
-            @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId) {
+            @AuthenticationPrincipal Jwt jwt) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        List<ChatRoomResponse> response = chatRoomService.getMyChatRooms(currentUserEmail, companyId);
+        List<ChatRoomResponse> response = chatRoomService.getMyChatRooms(currentUserEmail);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách phòng chat thành công", response));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<ChatRoomResponse>> getChatRoomById(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        ChatRoomResponse response = chatRoomService.getChatRoomById(currentUserEmail, companyId, id);
+        ChatRoomResponse response = chatRoomService.getChatRoomById(currentUserEmail, id);
         return ResponseEntity.ok(ApiResponse.success("Lấy thông tin phòng chat thành công", response));
     }
 
     @GetMapping("/{id}/members")
     public ResponseEntity<ApiResponse<List<ChatRoomMemberResponse>>> getChatRoomMembers(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        List<ChatRoomMemberResponse> response = chatRoomService.getChatRoomMembers(currentUserEmail, companyId, id);
+        List<ChatRoomMemberResponse> response = chatRoomService.getChatRoomMembers(currentUserEmail, id);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách thành viên phòng chat thành công", response));
     }
 
     @PostMapping("/{id}/members")
     public ResponseEntity<ApiResponse<Void>> addMembers(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id,
             @Valid @RequestBody AddChatRoomMemberRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        chatRoomService.addMembers(currentUserEmail, companyId, id, request);
+        chatRoomService.addMembers(currentUserEmail, id, request);
         return ResponseEntity.ok(ApiResponse.success("Thêm thành viên vào nhóm thành công", null));
     }
 
     @DeleteMapping("/{id}/members/{targetUserId}")
     public ResponseEntity<ApiResponse<Void>> removeMember(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id,
             @PathVariable Long targetUserId) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        chatRoomService.removeMember(currentUserEmail, companyId, id, targetUserId);
+        chatRoomService.removeMember(currentUserEmail, id, targetUserId);
         return ResponseEntity.ok(ApiResponse.success("Xóa thành viên khỏi nhóm chat thành công", null));
     }
 
     @PostMapping("/{id}/messages")
     public ResponseEntity<ApiResponse<InternalMessageResponse>> sendMessage(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id,
             @Valid @RequestBody SendMessageRequest request) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        InternalMessageResponse response = chatRoomService.sendMessage(currentUserEmail, companyId, id, request);
+        InternalMessageResponse response = chatRoomService.sendMessage(currentUserEmail, id, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Gửi tin nhắn thành công", response));
     }
@@ -113,22 +105,20 @@ public class ChatRoomController {
     @GetMapping("/{id}/messages")
     public ResponseEntity<ApiResponse<PageResponse<InternalMessageResponse>>> getChatRoomMessages(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        PageResponse<InternalMessageResponse> response = chatRoomService.getChatRoomMessages(currentUserEmail, companyId, id, pageable);
+        PageResponse<InternalMessageResponse> response = chatRoomService.getChatRoomMessages(currentUserEmail, id, pageable);
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách tin nhắn thành công", response));
     }
 
     @PostMapping("/{id}/read")
     public ResponseEntity<ApiResponse<Void>> markAsRead(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) Long companyId,
             @PathVariable Long id,
             @RequestParam(required = false) Long messageId) {
         String currentUserEmail = jwt != null ? jwt.getSubject() : null;
-        chatRoomService.markAsRead(currentUserEmail, companyId, id, messageId);
+        chatRoomService.markAsRead(currentUserEmail, id, messageId);
         return ResponseEntity.ok(ApiResponse.success("Đánh dấu đã đọc thành công", null));
     }
 }

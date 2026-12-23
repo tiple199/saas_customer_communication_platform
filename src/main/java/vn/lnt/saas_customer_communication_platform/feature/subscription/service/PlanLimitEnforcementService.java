@@ -15,6 +15,8 @@ public interface PlanLimitEnforcementService {
 
     void validateCanAddMember(Long companyId);
 
+    void validateCanUseKnowledgeBase(Long companyId);
+
     void validateCanUploadDocument(Long companyId, long newFileSizeBytes);
 
     boolean isAiQuotaAvailable(Long companyId);

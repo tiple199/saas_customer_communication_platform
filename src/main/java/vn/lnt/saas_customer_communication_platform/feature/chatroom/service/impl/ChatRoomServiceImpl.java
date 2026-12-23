@@ -23,7 +23,6 @@ import vn.lnt.saas_customer_communication_platform.feature.chatroom.repository.C
 import vn.lnt.saas_customer_communication_platform.feature.chatroom.repository.InternalMessageRepository;
 import vn.lnt.saas_customer_communication_platform.feature.chatroom.service.ChatRoomService;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.Company;
-import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMember;
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.CompanyMemberStatus;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyMemberRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyRepository;
@@ -65,20 +64,12 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
     }
 
-    private Long resolveTargetCompanyId(Long companyId) {
-        Long targetCompanyId = companyId != null ? companyId : TenantContext.getTenantId();
+    private Long getCurrentTenantIdOrThrow() {
+        Long targetCompanyId = TenantContext.getTenantId();
         if (targetCompanyId == null) {
             throw new InvalidOperationException("Bạn chưa chọn công ty hoạt động");
         }
         return targetCompanyId;
-    }
-
-    private void validateActiveCompanyMember(Long userId, Long companyId) {
-        CompanyMember member = companyMemberRepository.findByIdUserIdAndIdCompanyId(userId, companyId)
-                .orElseThrow(() -> new InvalidOperationException("Bạn không có quyền truy cập công ty này"));
-        if (member.getStatus() != CompanyMemberStatus.ACTIVE) {
-            throw new InvalidOperationException("Tài khoản của bạn không ở trạng thái hoạt động trong công ty này");
-        }
     }
 
     private Company getCompany(Long companyId) {
@@ -116,7 +107,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
      * Chuyển danh sách phòng sang response. Chỉ nạp thông tin người còn lại của các phòng DIRECT
      * (theo lô, tránh N+1); không tải danh sách thành viên của phòng.
      */
-    private List<ChatRoomResponse> toResponses(List<ChatRoom> rooms, Long currentUserId) {
+    private List<ChatRoomResponse> toResponses(List<ChatRoom> rooms, Long currentUserId, Map<Long, Long> lastReadMap) {
         if (rooms.isEmpty()) {
             return List.of();
         }
@@ -154,23 +145,71 @@ public class ChatRoomServiceImpl implements ChatRoomService {
                             ? ChatRoomResponse.fromEntity(room, partners.get(partnerIdByRoom.get(room.getId())))
                             : ChatRoomResponse.fromEntity(room);
                     response.setUnreadCount(unreadCountMap.getOrDefault(room.getId(), 0L));
+                    if (lastReadMap != null) {
+                        response.setLastReadMessageId(lastReadMap.get(room.getId()));
+                    }
                     return response;
                 })
                 .collect(Collectors.toList());
     }
 
-    private void addMember(ChatRoom chatRoom, Long userId) {
-        ChatRoomMember member = new ChatRoomMember();
-        member.setUserId(userId);
-        member.setChatRoom(chatRoom);
-        chatRoomMemberRepository.save(member);
+    private void saveChatRoomMembers(ChatRoom chatRoom, Collection<Long> userIds) {
+        List<ChatRoomMember> members = userIds.stream()
+                .map(userId -> {
+                    ChatRoomMember member = new ChatRoomMember();
+                    member.setUserId(userId);
+                    member.setChatRoom(chatRoom);
+                    return member;
+                })
+                .collect(Collectors.toList());
+        chatRoomMemberRepository.saveAll(members);
     }
 
-    /**
-     * Lấy hoặc tạo phòng DIRECT giữa {@code currentUser} và {@code targetUserId} trong {@code company}.
-     * Người gọi phải đảm bảo {@code currentUser} là thành viên ACTIVE của công ty.
-     */
-    private ChatRoomResponse getOrCreateDirectRoomInternal(User currentUser, Company company, Long targetUserId) {
+    @Override
+    @Transactional
+    public ChatRoomResponse createChatRoom(String currentUserEmail, CreateChatRoomRequest request) {
+        User currentUser = getUserByEmail(currentUserEmail);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
+        Company company = getCompany(targetCompanyId);
+
+        ChatRoom chatRoom = new ChatRoom();
+        chatRoom.setName(request.getName() != null && !request.getName().trim().isEmpty() ? request.getName().trim() : "Phòng chat mới");
+        chatRoom.setType(ChatRoomType.GROUP);
+        chatRoom.setCreateBy(currentUser.getId());
+        chatRoom.setCompany(company);
+
+        ChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
+
+        Set<Long> memberUserIds = new LinkedHashSet<>();
+        memberUserIds.add(currentUser.getId());
+
+        if (request.getMemberUserIds() != null && !request.getMemberUserIds().isEmpty()) {
+            Set<Long> candidateIds = request.getMemberUserIds().stream()
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            if (!candidateIds.isEmpty()) {
+                Set<Long> activeCompanyUserIds = companyMemberRepository
+                        .findUserIdsByCompanyIdAndStatusAndUserIdIn(targetCompanyId, CompanyMemberStatus.ACTIVE, candidateIds);
+                for (Long userId : candidateIds) {
+                    if (activeCompanyUserIds.contains(userId)) {
+                        memberUserIds.add(userId);
+                    }
+                }
+            }
+        }
+
+        saveChatRoomMembers(savedChatRoom, memberUserIds);
+
+        return ChatRoomResponse.fromEntity(savedChatRoom);
+    }
+
+    @Override
+    @Transactional
+    public ChatRoomResponse getOrCreateDirectRoom(String currentUserEmail, Long targetUserId) {
+        User currentUser = getUserByEmail(currentUserEmail);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
+        Company company = getCompany(targetCompanyId);
+
         if (targetUserId == null) {
             throw new InvalidOperationException("Vui lòng chọn người dùng để bắt đầu trò chuyện");
         }
@@ -201,102 +240,46 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         chatRoom.setCompany(company);
 
         ChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
-        addMember(savedChatRoom, currentUser.getId());
-        addMember(savedChatRoom, targetUserId);
+        saveChatRoomMembers(savedChatRoom, List.of(currentUser.getId(), targetUserId));
 
         return ChatRoomResponse.fromEntity(savedChatRoom, targetUser);
     }
 
     @Override
-    @Transactional
-    public ChatRoomResponse createChatRoom(String currentUserEmail, Long companyId, CreateChatRoomRequest request) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        Company company = getCompany(targetCompanyId);
-
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
-
-        if (request.getType() == ChatRoomType.DIRECT) {
-            Set<Long> otherUserIds = request.getMemberUserIds() == null ? Set.of() :
-                    request.getMemberUserIds().stream()
-                            .filter(Objects::nonNull)
-                            .filter(id -> !id.equals(currentUser.getId()))
-                            .collect(Collectors.toCollection(LinkedHashSet::new));
-            if (otherUserIds.size() != 1) {
-                throw new InvalidOperationException("Phòng chat DIRECT phải có đúng 1 thành viên khác ngoài bạn");
-            }
-            return getOrCreateDirectRoomInternal(currentUser, company, otherUserIds.iterator().next());
-        }
-
-        ChatRoom chatRoom = new ChatRoom();
-        chatRoom.setName(request.getName() != null && !request.getName().trim().isEmpty() ? request.getName().trim() : "Phòng chat mới");
-        chatRoom.setType(ChatRoomType.GROUP);
-        chatRoom.setCreateBy(currentUser.getId());
-        chatRoom.setCompany(company);
-
-        ChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
-
-        Set<Long> memberUserIds = new LinkedHashSet<>();
-        memberUserIds.add(currentUser.getId());
-
-        if (request.getMemberUserIds() != null) {
-            for (Long userId : request.getMemberUserIds()) {
-                if (userId != null && companyMemberRepository.existsByIdUserIdAndIdCompanyIdAndStatus(userId, targetCompanyId, CompanyMemberStatus.ACTIVE)) {
-                    memberUserIds.add(userId);
-                }
-            }
-        }
-
-        for (Long userId : memberUserIds) {
-            addMember(savedChatRoom, userId);
-        }
-
-        return ChatRoomResponse.fromEntity(savedChatRoom);
-    }
-
-    @Override
-    @Transactional
-    public ChatRoomResponse getOrCreateDirectRoom(String currentUserEmail, Long companyId, Long targetUserId) {
-        User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-        Company company = getCompany(targetCompanyId);
-
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
-
-        return getOrCreateDirectRoomInternal(currentUser, company, targetUserId);
-    }
-
-    @Override
     @Transactional(readOnly = true)
-    public List<ChatRoomResponse> getMyChatRooms(String currentUserEmail, Long companyId) {
+    public List<ChatRoomResponse> getMyChatRooms(String currentUserEmail) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         List<ChatRoomMember> myMemberships = chatRoomMemberRepository.findByUserId(currentUser.getId());
         if (myMemberships.isEmpty()) {
             return List.of();
         }
 
-        List<ChatRoom> companyRooms = myMemberships.stream()
-                .map(ChatRoomMember::getChatRoom)
-                .filter(room -> room != null && room.getCompany() != null && targetCompanyId.equals(room.getCompany().getId()))
-                .collect(Collectors.toList());
+        Map<Long, Long> lastReadMap = new HashMap<>();
+        List<ChatRoom> companyRooms = new ArrayList<>();
+        for (ChatRoomMember membership : myMemberships) {
+            ChatRoom room = membership.getChatRoom();
+            if (room != null && room.getCompany() != null && targetCompanyId.equals(room.getCompany().getId())) {
+                companyRooms.add(room);
+                lastReadMap.put(room.getId(), membership.getLastReadMessageId());
+            }
+        }
 
-        return toResponses(companyRooms, currentUser.getId());
+        return toResponses(companyRooms, currentUser.getId(), lastReadMap);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public ChatRoomResponse getChatRoomById(String currentUserEmail, Long companyId, Long chatRoomId) {
+    public ChatRoomResponse getChatRoomById(String currentUserEmail, Long chatRoomId) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         ChatRoom chatRoom = getAccessibleChatRoom(currentUser.getId(), targetCompanyId, chatRoomId);
-        return toResponses(List.of(chatRoom), currentUser.getId()).get(0);
+        Map<Long, Long> lastReadMap = new HashMap<>();
+        chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, currentUser.getId())
+                .ifPresent(m -> lastReadMap.put(chatRoomId, m.getLastReadMessageId()));
+        return toResponses(List.of(chatRoom), currentUser.getId(), lastReadMap).get(0);
     }
 
     private List<ChatRoomMemberResponse> getChatRoomMembersInternal(Long chatRoomId) {
@@ -312,11 +295,9 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ChatRoomMemberResponse> getChatRoomMembers(String currentUserEmail, Long companyId, Long chatRoomId) {
+    public List<ChatRoomMemberResponse> getChatRoomMembers(String currentUserEmail, Long chatRoomId) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         getAccessibleChatRoom(currentUser.getId(), targetCompanyId, chatRoomId);
 
@@ -325,11 +306,9 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional
-    public void addMembers(String currentUserEmail, Long companyId, Long chatRoomId, AddChatRoomMemberRequest request) {
+    public void addMembers(String currentUserEmail, Long chatRoomId, AddChatRoomMemberRequest request) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         ChatRoom chatRoom = getAccessibleChatRoom(currentUser.getId(), targetCompanyId, chatRoomId);
 
@@ -349,37 +328,36 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             throw new InvalidOperationException("Danh sách thành viên cần thêm không được để trống");
         }
 
-        List<Long> toAdd = new ArrayList<>();
+        Set<Long> activeCompanyUserIds = companyMemberRepository
+                .findUserIdsByCompanyIdAndStatusAndUserIdIn(targetCompanyId, CompanyMemberStatus.ACTIVE, uniqueUserIds);
         for (Long userId : uniqueUserIds) {
-            if (!companyMemberRepository.existsByIdUserIdAndIdCompanyIdAndStatus(
-                    userId, targetCompanyId, CompanyMemberStatus.ACTIVE)) {
+            if (!activeCompanyUserIds.contains(userId)) {
                 throw new InvalidOperationException("Người dùng với ID " + userId + " không phải thành viên đang hoạt động của công ty");
             }
-            if (!chatRoomMemberRepository.existsByChatRoomIdAndUserId(chatRoomId, userId)) {
-                toAdd.add(userId);
-            }
         }
+
+        Set<Long> existingRoomUserIds = chatRoomMemberRepository
+                .findExistingUserIdsInChatRoom(chatRoomId, uniqueUserIds);
+        List<Long> toAdd = uniqueUserIds.stream()
+                .filter(userId -> !existingRoomUserIds.contains(userId))
+                .collect(Collectors.toList());
 
         if (toAdd.isEmpty()) {
             throw new InvalidOperationException("Tất cả người dùng được chọn đã là thành viên của phòng chat");
         }
 
-        for (Long userId : toAdd) {
-            addMember(chatRoom, userId);
-        }
+        saveChatRoomMembers(chatRoom, toAdd);
     }
 
     @Override
     @Transactional
-    public void removeMember(String currentUserEmail, Long companyId, Long chatRoomId, Long targetUserId) {
+    public void removeMember(String currentUserEmail, Long chatRoomId, Long targetUserId) {
         if (targetUserId == null) {
             throw new InvalidOperationException("Vui lòng chọn thành viên cần xóa");
         }
 
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         ChatRoom chatRoom = getAccessibleChatRoom(currentUser.getId(), targetCompanyId, chatRoomId);
 
@@ -412,15 +390,13 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional
-    public InternalMessageResponse sendMessage(String currentUserEmail, Long companyId, Long chatRoomId, SendMessageRequest request) {
+    public InternalMessageResponse sendMessage(String currentUserEmail, Long chatRoomId, SendMessageRequest request) {
         if (request == null || request.getContent() == null || request.getContent().trim().isEmpty()) {
             throw new InvalidOperationException("Nội dung tin nhắn không được để trống");
         }
 
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         ChatRoom chatRoom = getAccessibleChatRoom(currentUser.getId(), targetCompanyId, chatRoomId);
 
@@ -457,11 +433,9 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<InternalMessageResponse> getChatRoomMessages(String currentUserEmail, Long companyId, Long chatRoomId, Pageable pageable) {
+    public PageResponse<InternalMessageResponse> getChatRoomMessages(String currentUserEmail, Long chatRoomId, Pageable pageable) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         getAccessibleChatRoom(currentUser.getId(), targetCompanyId, chatRoomId);
 
@@ -485,11 +459,9 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional
-    public void markAsRead(String currentUserEmail, Long companyId, Long chatRoomId, Long messageId) {
+    public void markAsRead(String currentUserEmail, Long chatRoomId, Long messageId) {
         User currentUser = getUserByEmail(currentUserEmail);
-        Long targetCompanyId = resolveTargetCompanyId(companyId);
-
-        validateActiveCompanyMember(currentUser.getId(), targetCompanyId);
+        Long targetCompanyId = getCurrentTenantIdOrThrow();
 
         getAccessibleChatRoom(currentUser.getId(), targetCompanyId, chatRoomId);
 

@@ -1,9 +1,7 @@
 package vn.lnt.saas_customer_communication_platform.feature.subscription.strategy;
 
 public enum PaymentProvider {
-    VIETQR,
     SEPAY,
-    STRIPE,
     SIMULATED;
 
     public static PaymentProvider fromString(String provider) {
