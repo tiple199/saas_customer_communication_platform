@@ -1,58 +1,58 @@
 # SaaS Customer Communication Platform (Backend)
 
-Nền tảng giao tiếp và chăm sóc khách hàng đa doanh nghiệp (**Multi-tenant SaaS**), tích hợp **Live Chat Widget**, **Trợ lý AI RAG** (Google Gemini) kết hợp **chuyển giao nhân viên (Human Handoff)**, **Chat nội bộ realtime** và **quản lý gói cước / thanh toán VietQR SePay**.
+A multi-tenant SaaS customer communication and support platform featuring an embeddable **Live Chat Widget**, **AI RAG Assistant** (Google Gemini) with **Human Handoff**, **Real-time Internal Team Chat**, and **Subscription & SePay Payment Management**.
 
 ---
 
-## 1. Công nghệ sử dụng
+## 1. Tech Stack
 
-- **Ngôn ngữ & Framework**: Java 25, Spring Boot 4.1.1, Maven Wrapper (`mvnw`)
-- **Cơ sở dữ liệu**: MySQL 8, Spring Data JPA / Hibernate
-- **Bảo mật & Multi-tenant**: Spring Security, OAuth2 Resource Server (JWT HS256 + HttpOnly Refresh Token Cookie), `TenantFilter` + `TenantContext`
-- **Realtime**: Spring WebSocket + STOMP (`/ws`)
-- **AI & Xử lý tài liệu**: Google Gemini API (`gemini-embedding-001`, `gemini-3.1-flash-lite`), Apache PDFBox 3, Apache POI 5
-- **Thanh toán & Email**: SePay VietQR & Webhook, Spring Boot Mail (SMTP TLS)
-
----
-
-## 2. Tính năng chính
-
-- **Đa doanh nghiệp (Multi-tenant)**: Quản lý công ty, chuyển đổi công ty hoạt động, phân quyền theo vai trò (`OWNER` / `ADMIN` / `STAFF`), mời thành viên qua Email xác nhận (token 48h).
-- **Kênh giao tiếp & Live Chat Widget**: Tạo kênh nhúng website (kiểm soát `allowedDomains`), khách hàng chat ẩn danh qua Widget và tự động khôi phục phiên.
-- **Cơ sở tri thức (Knowledge Base) & AI RAG**: Tải lên tài liệu (`.pdf`, `.docx`, `.doc`, `.txt`, `.md`, `.csv`, `.json`), tự động bóc tách chữ, cắt đoạn (`TextChunker`), tạo vector embedding, tìm kiếm ngữ nghĩa (Cosine Similarity) và tự động chuyển giao sang nhân viên khi thiếu tri thức hoặc khách yêu cầu.
-- **Hộp thư CSKH & Chat nội bộ realtime**: Nhắn tin 2 chiều realtime giữa Khách hàng – AI – Nhân viên và phòng chat nội bộ (`DIRECT` 1-1 / `GROUP`, đếm số tin chưa đọc).
-- **Gói cước & Thanh toán**: Gói dịch vụ (`Starter`, `Pro`, `Enterprise`), kiểm soát hạn mức tài nguyên (thành viên, kênh, dung lượng, AI quota), tính bù trừ khi nâng cấp (Proration), gia hạn, hạ cấp và tự động xử lý hết hạn theo lịch (Cron Scheduler).
-- **Quản trị hệ thống (Super Admin)**: Quản lý người dùng, doanh nghiệp (`ACTIVE` / `INACTIVE` / `SUSPENDED`), gói cước, đăng ký và lịch sử thanh toán.
+- **Language & Framework**: Java 25, Spring Boot 4.1.1, Maven Wrapper (`mvnw`)
+- **Database**: MySQL 8, Spring Data JPA / Hibernate
+- **Security & Multi-tenancy**: Spring Security, OAuth2 Resource Server (JWT HS256 + HttpOnly Refresh Token Cookie), `TenantFilter` + `TenantContext`
+- **Real-time Messaging**: Spring WebSocket + STOMP (`/ws`)
+- **AI & Document Processing**: Google Gemini API (`gemini-embedding-001`, `gemini-3.1-flash-lite`), Apache PDFBox 3, Apache POI 5
+- **Payments & Email**: SePay (VietQR & Webhook), Spring Boot Mail (SMTP TLS)
 
 ---
 
-## 3. Yêu cầu môi trường
+## 2. Key Features
+
+- **Multi-tenant Architecture**: Company workspace isolation, company switching, role-based access control (`OWNER` / `ADMIN` / `STAFF`), and email-based member invitations (48-hour token).
+- **Communication Channels & Live Chat Widget**: Embeddable web chat widget with domain whitelisting (`allowedDomains`), anonymous visitor sessions, and conversation restoration.
+- **Knowledge Base & AI RAG**: Upload documents (`.pdf`, `.docx`, `.doc`, `.txt`, `.md`, `.csv`, `.json`), extract text, chunk content (`TextChunker`), generate vector embeddings, perform Cosine Similarity semantic search, and trigger automatic Human Handoff when context is insufficient or requested by the customer.
+- **Customer Inbox & Internal Chat**: Real-time messaging between Visitors, AI, and Support Staff, plus internal team chat (`DIRECT` 1-to-1 and `GROUP` rooms with unread message tracking).
+- **Subscription & Billing**: Tiered plans (`Starter`, `Pro`, `Enterprise`) with plan limit enforcement (members, channels, storage, AI quota), proration on upgrades, renewals, scheduled downgrades, SePay payment webhooks, and automated expiration jobs.
+- **Super Admin Portal**: System-wide management for users, companies (`ACTIVE` / `INACTIVE` / `SUSPENDED`), plans, subscriptions, and payments.
+
+---
+
+## 3. Prerequisites
 
 - **JDK**: 25+
 - **MySQL**: 8.0+
-- **Maven**: Dùng sẵn Maven Wrapper (`./mvnw` hoặc `.\mvnw.cmd`)
+- **Maven**: Included via Maven Wrapper (`./mvnw` or `.\mvnw.cmd`)
 
 ---
 
-## 4. Cài đặt & Chạy dự án
+## 4. Getting Started
 
-### Bước 1: Tạo file cấu hình
-Sao chép file mẫu và điền thông tin môi trường của bạn:
+### Step 1: Configure Environment
+Copy the example configuration file and fill in your local credentials:
 
 ```bash
 cp src/main/resources/application.yaml.example src/main/resources/application.yaml
 ```
 
-Cập nhật các cấu hình trong `src/main/resources/application.yaml`:
-- `spring.datasource.*`: Kết nối MySQL (`saas_communication_db`)
-- `jwt.secret-key`: Khóa bí mật JWT (tối thiểu 256-bit)
-- `gemini.api-key`: API Key lấy từ Google AI Studio
-- `spring.mail.*`: Tài khoản SMTP gửi email mời thành viên
-- `payment.gateway.sepay.*`: Thông tin tài khoản & Webhook Secret SePay (nếu dùng thanh toán thật)
+Update `src/main/resources/application.yaml` with your settings:
+- `spring.datasource.*`: MySQL connection (`saas_communication_db`)
+- `jwt.secret-key`: JWT signing secret (minimum 256-bit)
+- `gemini.api-key`: Google AI Studio API key
+- `spring.mail.*`: SMTP credentials for invitation emails
+- `payment.gateway.sepay.*`: SePay bank account and webhook secret (for live QR payments)
 
-> **Lưu ý**: File `application.yaml` đã được đưa vào `.gitignore` để không lộ thông tin nhạy cảm.
+> **Note**: `application.yaml` is ignored in `.gitignore` to prevent committing sensitive credentials.
 
-### Bước 2: Chạy ứng dụng
+### Step 2: Run the Application
 
 - **Windows (PowerShell / CMD)**:
   ```powershell
@@ -63,9 +63,9 @@ Cập nhật các cấu hình trong `src/main/resources/application.yaml`:
   ./mvnw spring-boot:run
   ```
 
-Server mặc định chạy tại: `http://localhost:8080`
+The server starts on `http://localhost:8080`.
 
-### Bước 3: Chạy kiểm thử (Tests)
+### Step 3: Run Tests
 
 ```powershell
 .\mvnw.cmd test
@@ -73,23 +73,23 @@ Server mặc định chạy tại: `http://localhost:8080`
 
 ---
 
-## 5. Cấu trúc thư mục chính
+## 5. Project Structure
 
 ```text
 src/main/java/vn/lnt/saas_customer_communication_platform/
-├── common/         # Lưu trữ file (FileStorageService) và tiện ích dùng chung
+├── common/         # Shared utilities and file storage service
 ├── config/         # Security, JWT, WebSocket, TenantFilter, DataInitializer
 ├── security/       # CustomUserDetails, CustomUserDetailsService
-├── dto/            # ApiResponse, PageResponse chuẩn
-├── exception/      # GlobalExceptionHandler và các custom exception
-└── feature/        # Tổ chức theo Package-by-Feature
-    ├── auth/           # Đăng ký, đăng nhập, refresh token
-    ├── company/        # Doanh nghiệp, thành viên, lời mời qua Email
-    ├── channel/        # Kênh giao tiếp & cấu hình Widget
-    ├── widget/         # API công khai cho khung chat Widget
-    ├── conversation/   # Hội thoại khách hàng, tin nhắn, AI Handoff
-    ├── chatroom/       # Phòng chat nội bộ (DIRECT / GROUP)
-    ├── knowledgebase/  # Cơ sở tri thức, Parser, TextChunker, Embedding, RAG, LLM
-    ├── subscription/   # Gói cước, hạn mức, thanh toán SePay, Scheduler hết hạn
-    └── superadmin/     # Quản trị toàn hệ thống
+├── dto/            # Standard ApiResponse and PageResponse wrappers
+├── exception/      # GlobalExceptionHandler and custom exceptions
+└── feature/        # Package-by-Feature business modules
+    ├── auth/           # Registration, login, refresh token
+    ├── company/        # Companies, members, email invitations
+    ├── channel/        # Channels & Widget configuration
+    ├── widget/         # Public endpoints for embeddable chat widget
+    ├── conversation/   # Customer conversations, messages, AI handoff
+    ├── chatroom/       # Internal team chat (DIRECT / GROUP)
+    ├── knowledgebase/  # Knowledge bases, parsers, chunker, embeddings, RAG, LLM
+    ├── subscription/   # Plans, quota enforcement, SePay payments, expiration scheduler
+    └── superadmin/     # Platform-wide administration
 ```

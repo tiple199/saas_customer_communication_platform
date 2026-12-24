@@ -18,7 +18,6 @@ import vn.lnt.saas_customer_communication_platform.feature.auth.repository.UserR
 import vn.lnt.saas_customer_communication_platform.feature.company.entity.Company;
 import vn.lnt.saas_customer_communication_platform.feature.company.repository.CompanyRepository;
 import vn.lnt.saas_customer_communication_platform.feature.company.security.CompanySecurityEvaluator;
-import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.ConfirmPaymentRequest;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.CreatePaymentOrderRequest;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.PaymentOrderResponse;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.PaymentResponse;
@@ -301,45 +300,6 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional
-    public PaymentResponse confirmPayment(String currentUserEmail, ConfirmPaymentRequest request) {
-        User currentUser = getUserByEmail(currentUserEmail);
-
-        Payment payment = paymentRepository.findByTransactionRef(request.getTransactionRef())
-                .or(() -> paymentRepository.findFirstByTransactionRefContaining(request.getTransactionRef()))
-                .orElseThrow(
-                        () -> new ResourceNotFoundException("Payment", "transactionRef", request.getTransactionRef()));
-
-        Long companyId = payment.getSubscription() != null && payment.getSubscription().getCompany() != null
-                ? payment.getSubscription().getCompany().getId()
-                : null;
-
-        if (companyId != null && !isSuperAdminRole(currentUser.getRole())
-                && !companySecurityEvaluator.isOwnerOrAdmin(currentUser.getId(), companyId)) {
-            throw new InvalidOperationException("Bạn không có quyền xác nhận đơn thanh toán này");
-        }
-
-        if ("SUCCESS".equals(payment.getStatus())) {
-            return PaymentResponse.fromEntity(payment);
-        }
-
-        if ("CANCELLED".equalsIgnoreCase(payment.getStatus()) || "FAILED".equalsIgnoreCase(payment.getStatus())) {
-            throw new InvalidOperationException("Đơn thanh toán này đã bị hủy bỏ hoặc thất bại");
-        }
-
-        LocalDateTime now = LocalDateTime.now();
-        payment.setStatus("SUCCESS");
-        payment.setPaidAt(now);
-        payment = paymentRepository.save(payment);
-
-        executePaymentSuccess(payment, now);
-        log.info("[Payment] Đã xác nhận thành công đơn giao dịch {} cho công ty #{}", payment.getTransactionRef(),
-                companyId);
-
-        return PaymentResponse.fromEntity(payment);
-    }
-
-    @Override
-    @Transactional
     public PaymentResponse handlePaymentWebhook(PaymentWebhookRequest request) {
         if (request.getTransactionRef() == null || request.getTransactionRef().isBlank()) {
             throw new InvalidOperationException("Mã giao dịch transactionRef không hợp lệ");
@@ -434,8 +394,7 @@ public class PaymentServiceImpl implements PaymentService {
         Matcher matcher = Pattern.compile("\\d{6,}").matcher(rawSearch);
         final String lookupKey = matcher.find() ? matcher.group() : rawSearch;
 
-        Payment payment = paymentRepository.findByTransactionRef(rawSearch)
-                .or(() -> paymentRepository.findFirstByTransactionRefContaining(lookupKey))
+        Payment payment = paymentRepository.findFirstByTransactionRefContaining(lookupKey)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment", "sepayCode", lookupKey));
 
         if ("SUCCESS".equals(payment.getStatus())) {

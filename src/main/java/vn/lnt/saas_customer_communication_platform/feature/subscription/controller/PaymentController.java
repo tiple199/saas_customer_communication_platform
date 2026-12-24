@@ -9,11 +9,9 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import vn.lnt.saas_customer_communication_platform.dto.ApiResponse;
 import vn.lnt.saas_customer_communication_platform.dto.PageResponse;
-import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.ConfirmPaymentRequest;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.CreatePaymentOrderRequest;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.PaymentOrderResponse;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.PaymentResponse;
-import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.PaymentWebhookRequest;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.service.PaymentService;
 
 @RestController
@@ -35,24 +33,6 @@ public class PaymentController {
         PaymentOrderResponse response = paymentService.createPaymentOrder(currentUserEmail, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Tạo đơn hàng thanh toán thành công", response));
-    }
-
-    @PostMapping("/payments/confirm")
-    public ResponseEntity<ApiResponse<PaymentResponse>> confirmPayment(
-            @AuthenticationPrincipal Jwt jwt,
-            @Valid @RequestBody ConfirmPaymentRequest request) {
-
-        String currentUserEmail = jwt.getSubject();
-        PaymentResponse response = paymentService.confirmPayment(currentUserEmail, request);
-        return ResponseEntity.ok(ApiResponse.success("Xác nhận thanh toán thành công", response));
-    }
-
-    @PostMapping("/payments/webhook")
-    public ResponseEntity<ApiResponse<PaymentResponse>> handlePaymentWebhook(
-            @RequestBody PaymentWebhookRequest request) {
-
-        PaymentResponse response = paymentService.handlePaymentWebhook(request);
-        return ResponseEntity.ok(ApiResponse.success("Đã xử lý thông báo thanh toán Webhook", response));
     }
 
     @PostMapping("/payments/webhook/sepay")

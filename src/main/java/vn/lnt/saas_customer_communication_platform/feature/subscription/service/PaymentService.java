@@ -2,7 +2,6 @@ package vn.lnt.saas_customer_communication_platform.feature.subscription.service
 
 import org.springframework.data.domain.Pageable;
 import vn.lnt.saas_customer_communication_platform.dto.PageResponse;
-import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.ConfirmPaymentRequest;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.CreatePaymentOrderRequest;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.PaymentOrderResponse;
 import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.PaymentResponse;
@@ -11,8 +10,6 @@ import vn.lnt.saas_customer_communication_platform.feature.subscription.dto.Paym
 public interface PaymentService {
 
     PaymentOrderResponse createPaymentOrder(String currentUserEmail, CreatePaymentOrderRequest request);
-
-    PaymentResponse confirmPayment(String currentUserEmail, ConfirmPaymentRequest request);
 
     PaymentResponse handlePaymentWebhook(PaymentWebhookRequest request);
 

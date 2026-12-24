@@ -41,9 +41,6 @@ public class SePayPaymentStrategy implements PaymentGatewayStrategy {
     @Value("${payment.gateway.sepay.webhook-secret:}")
     private String webhookSecret;
 
-    @Value("${payment.gateway.sepay.return-url:http://localhost:3000/admin/plans}")
-    private String defaultReturnUrl;
-
     @Override
     public PaymentProvider getProvider() {
         return PaymentProvider.SEPAY;
@@ -80,10 +77,6 @@ public class SePayPaymentStrategy implements PaymentGatewayStrategy {
                 amount.longValue(),
                 encodedDes
         );
-
-        String returnUrl = request.getReturnUrl() != null && !request.getReturnUrl().isBlank()
-                ? request.getReturnUrl()
-                : defaultReturnUrl;
 
         log.info("[SePay Strategy] Đã khởi tạo mã QR SePay cho mã thanh toán={}, bank={}, acc={}",
                 transferMemo, bankCode, accountNumber);
@@ -137,17 +130,6 @@ public class SePayPaymentStrategy implements PaymentGatewayStrategy {
 
     @Override
     public boolean verifyWebhookSignature(String rawData, String signature) {
-        // Nếu gửi kèm timestamp.rawBody ở rawData và sha256=... ở signature
-        if (signature != null && signature.trim().startsWith("sha256=")
-                && webhookSecret != null && !webhookSecret.isBlank()) {
-            try {
-                String expected = "sha256=" + hmacSha256(rawData, webhookSecret.trim());
-                return expected.equalsIgnoreCase(signature.trim());
-            } catch (Exception e) {
-                log.error("[SePay Strategy] Lỗi xác thực chữ ký HMAC: {}", e.getMessage());
-                return false;
-            }
-        }
         if (apiKey == null || apiKey.isBlank()) {
             return false;
         }
